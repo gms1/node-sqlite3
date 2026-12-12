@@ -407,6 +407,7 @@ step3_merge_pr() {
     log "Pulling merged changes..."
     git checkout main
     git pull --rebase --autostash
+    git branch --delete --force "$current_branch"
 }
 
 step4_release() {

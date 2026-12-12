@@ -97,7 +97,7 @@ The script performs these steps:
 
 1. **Upgrade** dependencies and SQLite via [`upgrade-deps.sh`](../tools/bin/upgrade-deps.sh) — a SQLite bump and dependency upgrades from one run land on the same feature branch and are covered by a single PR
 2. **Create** a pull request with the upgrade changes
-3. **Wait** for CI checks to pass, then **merge** the PR
+3. **Wait** for CI checks to pass, then **merge** the PR, delete its local and remote branch, and pull the merged changes into `main`
 4. **Release** — if the PR contains a SQLite bump or unpublished security fix, bump the patch version, push tags, and trigger npm publish
 5. **Report** available upgrades for the versions pinned in the CI workflows (Node.js, Electron, Alpine, Ubuntu runners) via [`check-versions.sh`](../tools/bin/check-versions.sh)
 

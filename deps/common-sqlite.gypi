@@ -1,6 +1,6 @@
 {
   'variables': {
-      'sqlite_version%':'3540100',
+      'sqlite_version%':'3550000',
       "toolset%":'',
   },
   'target_defaults': {
