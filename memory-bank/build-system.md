@@ -78,6 +78,30 @@ node-gyp rebuild --debug
 
 Output: `build/Debug/node_sqlite3.node`
 
+### ASAN/LSan Debug Build
+
+Node's built-in `asan` gyp variable enables AddressSanitizer and LeakSanitizer
+for both the addon and the bundled SQLite target (no repository gyp edits are
+needed):
+
+```bash
+node-gyp configure --debug --asan=1
+node-gyp build --debug --asan=1
+```
+
+The generated `build/config.gypi` records `"asan": "1"`, and Node's
+`common.gypi` adds `-fsanitize=address`,
+`-fsanitize-address-use-after-scope` and `-fno-omit-frame-pointer` plus the
+`LEAK_SANITIZER`/`V8_USE_ADDRESS_SANITIZER` defines. The output is
+`build/Debug/node_sqlite3.node`.
+
+Because the local Node.js binary is not ASAN-instrumented, test runs must
+`LD_PRELOAD` the ASAN runtime and temporarily hide `build/Release/*.node` so
+`node-gyp-build` loads the Debug build. `yarn test:asan`
+(`tools/asan/run.js`) automates this, verifies the binary with `nm`/`ldd`,
+runs the mocha suite, and restores the Release build and default node-gyp
+configuration afterwards. See `tools/asan/README.md`.
+
 ### Clean Build
 
 ```bash

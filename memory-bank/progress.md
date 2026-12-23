@@ -1,6 +1,15 @@
 # Progress
 
 
+### ASAN/LSan memory-leak test runner (2026-12-23)
+- Added `tools/asan/run.js`, `tools/asan/lsan.supp`, `tools/asan/README.md` and the `yarn test:asan` package script
+- Uses Node's built-in `asan` gyp variable: `node-gyp configure --debug --asan=1` and `node-gyp build --debug --asan=1`; no repository gyp edits
+- `build/config.gypi` records `"asan": "1"` and Node's `common.gypi` applies `-fsanitize=address` to both the addon and bundled SQLite targets
+- Runner resolves `libasan.so` (or `ASAN_LIBRARY`), hides `build/Release/*.node` while running so `node-gyp-build` loads `build/Debug/node_sqlite3.node`, verifies `__asan` symbols and `libasan` linkage, then restores Release and resets node-gyp configuration on exit/signals
+- Runs mocha directly (without `nyc`) with `LD_PRELOAD`, `ASAN_OPTIONS=detect_leaks=1` and `LSAN_OPTIONS=suppressions=tools/asan/lsan.supp`; `createdb.js` runs only when `test/support/big.db` is absent
+- Full suite: 338 passing under ASAN/LSan with no sanitizer reports. The `serialize()` queue test with a 1,000,000-row recursive CTE is excluded by default because its hardcoded 2000 ms deadline is exceeded at `-O0` with ASAN (still passes in the Release suite, which remains 339 passing)
+- `lsan.supp` starts with no active suppressions; add only narrow confirmed false positives
+
 ### CI version-pins check added to maintenance workflow (2026-10-04)
 - New `tools/bin/check-versions.sh`: warning-only, read-only check reporting newer versions for the values pinned in the GitHub Actions workflows — Node.js default/prebuild, Electron, Alpine variant, Ubuntu runner labels
 - Integrated as step 5 of `maintenance.sh`, skippable with `--skip-version-check`; never fails the maintenance cycle (missing/broken script degrades to a warning)

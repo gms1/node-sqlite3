@@ -73,6 +73,7 @@
     "frozen-install": "yarn install --frozen-lockfile",
     "lint": "eslint lib/ test/ tools/",
     "test": "node test/support/createdb.js && nyc --reporter=text --reporter=lcov  --reporter=html mocha -R spec --timeout 480000 \"test/*.test.js\" \"test/*.test.mjs\"",
+    "test:asan": "node tools/asan/run.js",
     "bear": "bear -- node-gyp rebuild",
     "benchmark-internal": "node tools/benchmark-internal/run.js",
     "benchmark-compare": "node tools/benchmark-internal/compare.js",

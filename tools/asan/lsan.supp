@@ -1,0 +1,14 @@
+# LeakSanitizer suppressions for the @homeofthings/sqlite3 ASAN test runner.
+#
+# Format: leak:<function name or pattern>
+# Keep this list narrow. Do not suppress broad prefixes that could hide
+# allocations made by node_sqlite3 or the bundled SQLite library.
+#
+# No suppressions are enabled by default: the current test suite passes
+# without LSan reports. If a confirmed Node.js/V8/libuv false positive is
+# found, add a narrow suppression below and document it in README.md.
+#
+# Examples:
+# leak:v8::internal::Isolate::Init
+# leak:node::Start
+# leak:uv_run

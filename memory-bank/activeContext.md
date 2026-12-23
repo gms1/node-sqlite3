@@ -2,9 +2,9 @@
 
 ## Current Status
 
-**Last Updated**: 2026-10-04
+**Last Updated**: 2026-12-23
 
-All 339 tests pass (277 CJS + 62 ESM).
+Normal Release suite: all 339 tests pass. ASAN/LSan runner: 338 tests pass with no sanitizer reports (one timing-sensitive serialization test excluded by default under Debug ASAN).
 
 ## Current Work
 

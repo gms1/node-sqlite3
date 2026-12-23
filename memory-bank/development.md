@@ -298,6 +298,37 @@ The base package is installed into `tools/temp/benchmark-versions/<version>` and
 
 See [Project Overview](project-overview.md) and `tools/benchmark-internal/README.md` for details.
 
+## Memory Leak Testing
+
+Run the mocha suite against an ASAN/LSan-instrumented Debug build:
+
+```bash
+yarn test:asan
+# or
+node tools/asan/run.js
+```
+
+The runner builds `build/Debug/node_sqlite3.node` with Node's built-in `asan`
+gyp variable (`node-gyp configure/build --debug --asan=1`), verifies the
+`__asan` symbols and `libasan` dependency, temporarily hides
+`build/Release/*.node` so `node-gyp-build` loads the Debug addon, and runs
+mocha with `LD_PRELOAD` of `libasan.so`, `ASAN_OPTIONS=detect_leaks=1` and
+`LSAN_OPTIONS=suppressions=tools/asan/lsan.supp`. The Release addon and default
+node-gyp configuration are restored on exit or on `SIGINT`/`SIGTERM`.
+
+Options:
+
+- `--skip-build` — reuse the existing `build/Debug` ASAN binary
+- `--grep <pattern>` — run matching tests only
+- `--include-known-slow` — include the timing-sensitive serialization test
+  (excluded by default because its hardcoded 2000 ms deadline is exceeded at
+  `-O0` with ASAN; this is not a sanitizer failure)
+
+The suite currently passes 338 tests under ASAN/LSan (the one excluded test
+passes in the normal Release suite) with no LSan reports. Add narrow
+suppressions to `tools/asan/lsan.supp` only for confirmed Node/V8/libuv false
+positives. See `tools/asan/README.md` for details and cleanup behavior.
+
 ### Critical: Statement.finalize() Requires Callback
 
 **IMPORTANT**: When using `stmt.finalize()` with queued operations (e.g., multiple `stmt.run()` calls inside `db.serialize()`), you **must** provide a callback to wait for operations to complete.
