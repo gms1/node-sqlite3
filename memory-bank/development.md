@@ -33,8 +33,8 @@ yarn test
 
 This runs:
 1. `node test/support/createdb.js` - Creates test database
-2. `mocha -R spec --timeout 480000` - Runs CJS test suite (239 tests)
-3. `node --experimental-vm-modules test/esm.test.mjs` - Runs ESM test suite (38 tests)
+2. `mocha -R spec --timeout 480000` - Runs CJS test suite
+3. `node --experimental-vm-modules test/esm.test.mjs` - Runs ESM test suite
 
 ### Test Structure
 
@@ -52,7 +52,7 @@ test/
 ├── constants.test.js    # Constants tests
 ├── database_fail.test.js # Database failure tests
 ├── each.test.js         # each() method tests
-├── esm.test.mjs         # ESM-specific tests (38 tests)
+├── esm.test.mjs         # ESM-specific tests
 ├── exec.test.js         # exec() method tests
 ├── extension.test.js    # Extension loading tests
 ├── fts-content.test.js  # Full-text search tests
@@ -388,7 +388,7 @@ See [Development and Release Guide](../docs/DEVELOP.md) for the full release pro
 ### Debugging CI Failures
 
 - **macOS async hook stack corruption**: The CI runs `async_hooks_stress.test.js` with `SQLITE3_DEBUG_ASYNC_HOOKS=1` on macOS to capture diagnostic output. See [Issues](issues.md) for root cause analysis.
-- **Musl builds**: Use `tools/BinaryBuilder.Dockerfile` with Alpine 3.20. Check Docker build logs for compilation errors.
+- **Musl builds**: Use `tools/BinaryBuilder.Dockerfile` with Alpine. Check Docker build logs for compilation errors.
 - **Version mismatch**: The `verify-version` job fails if the git tag doesn't match `package.json` version.
 
 ## Common Issues

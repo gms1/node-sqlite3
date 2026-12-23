@@ -16,7 +16,7 @@
 
 **Key workflow features**:
 - 12-target build matrix (macOS x64/arm64, Linux x64/arm64, Windows x64/arm64 x Node 22/26)
-- Docker-based musl builds using `tools/BinaryBuilder.Dockerfile` with Alpine 3.20
+- Docker-based musl builds using `tools/BinaryBuilder.Dockerfile` with Alpine
 - Prebuilt binaries uploaded to GitHub Release on tag events
 - npm tarball created via `npm pack` and smoke-tested on 4 platforms
 - ESM smoke tests verify both default and named imports, plus promise API
@@ -76,7 +76,7 @@
 - `lib/promise/index.mjs` — ESM entry point for promise subpath
 - `lib/sqlite3-callback.js` — Callback API (extracted from sqlite3.js)
 - `lib/promise/index.d.ts` — TypeScript declarations for promise subpath
-- `test/esm.test.mjs` — 38 ESM-specific tests
+- `test/esm.test.mjs` — ESM-specific tests
 
 **package.json `exports` map**:
 ```json

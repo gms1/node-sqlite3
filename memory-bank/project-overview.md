@@ -43,8 +43,8 @@ node-sqlite3/
 │   └── sqlite-amalgamation-*.zip  # SQLite amalgamation zip (extracted at build time)
 ├── prebuilds/                  # Bundled prebuilt binaries (not in git, included in npm package)
 ├── test/                       # Test suite (mocha)
-│   ├── esm.test.mjs            # ESM-specific tests (38 tests)
-│   └── *.test.js               # CJS tests (239 tests)
+│   ├── esm.test.mjs            # ESM-specific tests
+│   └── *.test.js               # CJS tests
 ├── tools/                      # Development tools
 │   ├── bin/                    # Utility scripts
 │   │   ├── maintenance.sh      # Full maintenance cycle orchestrator
