@@ -5,8 +5,8 @@ const { performance } = require('perf_hooks');
 
 const formatResult = (task, eventLoopUtilization) => {
     // Format: 471,255 ops/sec ±0.07% (event loop: 50%, 2.1μs/op)
-    const hz = task.result?.hz || 0;
-    const rme = task.result?.rme || 0;
+    const hz = task.result?.throughput?.mean || 0;
+    const rme = task.result?.throughput?.rme || 0;
     const ops = Math.round(hz).toLocaleString('en-US');
     // Calculate event loop time per operation in microseconds
     // Formula: (1,000,000 μs/sec / ops/sec) × utilization = μs blocked per operation
