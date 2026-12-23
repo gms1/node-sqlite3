@@ -1,7 +1,15 @@
-const sqlite3 = require('../../lib/sqlite3');
 const fs = require('fs');
+const { loadSqlite3 } = require('./module');
 
+const sqlite3 = loadSqlite3();
+const insertTransactionSql = fs.readFileSync(__dirname + '/insert-transaction.sql', 'utf8');
 const iterations = 10000;
+const options = {
+    iterations: 3,
+    warmupIterations: 1,
+    warmupTime: 100,
+    time: 1000,
+};
 
 /**
  * Helper to promisify sqlite3 operations
@@ -39,21 +47,22 @@ function promisifyClose(db) {
  * are NOT measured - only the actual insert operations are measured.
  */
 module.exports = {
+    prefix: 'insert',
     benchmarks: {
         'literal file': (() => {
             let db = null;
-            let sqlFile = null;
 
             return {
+                options,
                 async beforeEach() {
-                    // Setup: Create in-memory database - NOT measured
+                    // Setup: Create in-memory database and table - NOT measured
                     db = new sqlite3.Database(':memory:');
-                    sqlFile = fs.readFileSync(__dirname + '/insert-transaction.sql', 'utf8');
+                    await promisifyRun(db, 'CREATE TABLE foo (id INT, txt TEXT)');
                 },
 
                 async fn() {
                     // Benchmark: Execute SQL file - MEASURED
-                    await promisifyExec(db, sqlFile);
+                    await promisifyExec(db, insertTransactionSql);
                 },
 
                 async afterEach() {
@@ -67,6 +76,7 @@ module.exports = {
             let db = null;
 
             return {
+                options,
                 async beforeEach() {
                     // Setup: Create database and table - NOT measured
                     db = new sqlite3.Database(':memory:');
@@ -113,6 +123,7 @@ module.exports = {
             let db = null;
 
             return {
+                options,
                 async beforeEach() {
                     // Setup: Create database and table - NOT measured
                     db = new sqlite3.Database(':memory:');
@@ -151,6 +162,7 @@ module.exports = {
             let db = null;
 
             return {
+                options,
                 async beforeEach() {
                     // Setup: Create database and table - NOT measured
                     db = new sqlite3.Database(':memory:');

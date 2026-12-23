@@ -1,13 +1,15 @@
 # Benchmark Tools
 
-This directory contains benchmark scripts to measure and compare the performance of different SQLite operations in `@homeofthings/sqlite3` using [tinybench](https://github.com/tinylibs/tinybench).
+This directory contains benchmark scripts to measure the performance of SQLite operations in `@homeofthings/sqlite3` using [tinybench](https://github.com/tinylibs/tinybench), and to compare the local build against a published npm version.
 
 ## Key Features
 
-- **Proper setup/teardown separation**: Database creation, table creation, and data population happen in `beforeEach` (not measured)
+- **Proper setup/teardown separation**: Database creation, table creation, and data population happen in `beforeAll`/`beforeEach` (not measured)
 - **Only actual operations measured**: The benchmark functions contain only the INSERT/SELECT operations
+- **Prepared vs unprepared matrix**: Covers insert, get, all, each, and map using both a reused prepared `Statement` and one-shot `db.*` calls
+- **Version comparison**: Installs a published `@homeofthings/sqlite3` version into `tools/temp` and runs current and base builds in isolated child processes
 - **Warmup support**: tinybench includes warmup iterations to allow V8 optimization
-- **Statistical accuracy**: Multiple iterations with mean, variance, and margin of error
+- **Statistical accuracy**: Multiple iterations with mean, margin of error, and sample count
 
 ## Running Benchmarks
 
@@ -22,166 +24,169 @@ yarn install
 Run all benchmarks:
 
 ```bash
+yarn benchmark-internal
+# or
 node tools/benchmark-internal/run.js
 ```
 
-Or from the benchmark directory:
+Run a subset by filtering on the full benchmark name:
 
 ```bash
-cd tools/benchmark-internal
-node run.js
+node tools/benchmark-internal/run.js --filter "operations: get"
+node tools/benchmark-internal/run.js --filter "insert:"
 ```
 
-## Benchmark Scripts
+Show the available options:
 
-### run.js (Recommended)
+```bash
+node tools/benchmark-internal/run.js --help
+```
 
-The main runner script executes all benchmarks and provides detailed timing statistics including:
-- ops/sec (operations per second)
-- Mean and margin of error
-- Sample variance
+### Comparing Against a Published Version
+
+Compare the local build against a published npm version (default: `7.0.3`):
+
+```bash
+yarn benchmark-compare
+# or
+node tools/benchmark-internal/compare.js --base 7.0.3
+```
+
+The base package is installed with yarn into `tools/temp/benchmark-versions/<version>/` and reused on later runs. `--base` accepts either an exact version or a dist-tag such as `latest`. The comparison runner starts separate `run.js --json` child processes for the current build and for the base module so the two native modules never share a process.
+
+By default, comparison runs 10 rounds in fixed current-then-base order and reports the median ops/sec for each benchmark. Use `--rounds <n>` to change the number of rounds.
+
+Filter both runs:
+
+```bash
+node tools/benchmark-internal/compare.js --base 7.0.3 --filter "operations: all"
+```
+
+Run more rounds to reduce run-to-run variance:
+
+```bash
+node tools/benchmark-internal/compare.js --base 7.0.3 --rounds 10
+```
+
+Example comparison output:
+
+```
+Current: /path/to/node-sqlite3 (7.0.8)
+Base:    /path/to/tools/temp/benchmark-versions/7.0.3/node_modules/@homeofthings/sqlite3 (7.0.3)
+Ratio:   current / base ops/sec (> 1.00x means current is faster)
+Rounds:  10 (median ops/sec)
+
+Task Name                                   base ops/s   current ops/s    ratio  base rme current rme  base n current n
+-----------------------------------------------------------------------------------------------------------------------
+operations: stmt.get                         98252.94        92871.67    0.95x     1.43%       1.30%   23795     23019
+operations: db.get                           46471.40        46804.70    1.01x     2.04%       8.38%   11364     11344
+```
+
+`rme` is the relative margin of error of the latency measurement (lower is better); `n` is the number of measured samples. Values shown in the table are medians across rounds.
+
+Errors and missing APIs in the base version are shown as `n/a` and listed under `=== SKIPPED / ERRORS ===`.
+
+### Options for run.js
+
+- `--module <path>`: Load sqlite3 from the specified module directory instead of the repository root. The `BENCHMARK_SQLITE3_PATH` environment variable is also supported.
+- `--filter <text>`: Only run benchmarks whose full name (`<prefix>: <name>`) contains the text (case-insensitive).
+- `--json`: Print machine-readable results (used by `compare.js`).
+- `--help`: Show usage.
+
+## Benchmark Suites
 
 ### insert.js
 
-Measures performance of different data insertion approaches.
+Measures performance of different data insertion approaches (10,000 rows):
 
-**Benchmark tests:**
-- `insert: literal file`: Executes SQL from a file using `db.exec()`
+- `insert: literal file`: Executes SQL from `insert-transaction.sql` using `db.exec()` (table is created in `beforeEach`)
 - `insert: transaction with two statements`: Uses parallelized statements within a transaction
-- `insert: with transaction`: Uses a single statement within a transaction
-- `insert: without transaction`: Uses a single statement without explicit transaction
+- `insert: with transaction`: Uses a single prepared statement within a transaction
+- `insert: without transaction`: Uses a prepared statement without an explicit transaction
 
-**Usage:**
-```bash
-node tools/benchmark-internal/run.js
-```
+### operations.js
 
-**Expected output:**
-```
-Task Name                                            ops/sec   Average Time (ns)      Margin   Samples
-------------------------------------------------------------------------------------------------------
-insert: literal file                                  101.79          9867669.32       1.36%       102
-insert: transaction with two statements                15.72         64101675.83       1.81%       100
-insert: with transaction                                9.53        105168845.93       0.98%       100
-insert: without transaction                             8.76        114706903.08       1.33%       100
-```
+Core operations matrix for insert, get, all, each, and map, using `db.*` for unprepared database calls and `stmt.*` for prepared statements:
 
-**Key findings:**
-- `literal file` is fastest because it uses a single `db.exec()` call with all SQL in one batch
-- `transaction with two statements` uses parallelized statements within a transaction for better throughput
-- `with transaction` wraps all inserts in a single transaction
-- `without transaction` is slowest because each INSERT is committed individually
+- `operations: db.insert` / `operations: stmt.insert`: Inserts 10,000 rows inside a transaction; `db.insert` uses `db.run()` per row, `stmt.insert` reuses one `Statement`
+- `operations: db.get` / `operations: stmt.get`: `SELECT id, txt FROM foo WHERE id = ?` using an indexed column while rotating through ids
+- `operations: db.all` / `operations: stmt.all`: `SELECT id, txt FROM foo LIMIT 10000`
+- `operations: db.each` / `operations: stmt.each`: Streaming `LIMIT 10000` rows via `each`
+- `operations: db.map` / `operations: stmt.map`: `LIMIT 10000` rows converted via `map`
 
-### select.js
-
-Measures performance of different data retrieval approaches.
-
-**Benchmark tests:**
-- `select: db.each()`: Iterates through results row-by-row using a callback
-- `select: db.all()`: Retrieves all results into an array at once
-- `select: db.all with statement reset()`: Retrieves all results after resetting the statement
-
-**Usage:**
-```bash
-node tools/benchmark-internal/run.js
-```
-
-**Expected output:**
-```
-Task Name                                            ops/sec   Average Time (ns)      Margin   Samples
-------------------------------------------------------------------------------------------------------
-select: db.each                                         0.82       1232450196.30       5.37%        10
-select: db.all                                          0.86       1166833768.40       2.27%        10
-select: db.all with statement reset                     0.42       2357234044.80       0.77%        10
-```
-
-**Key findings:**
-- `db.all()` and `db.each()` have similar performance for large result sets (1 million rows)
-- `db.each()` is more memory-efficient for large result sets as it processes rows one at a time
-- `db.all with statement reset` is slower because it executes the query twice
+Prepared `stmt.*` benchmarks create the `Statement` once in `beforeAll` and reuse it across iterations. All select benchmarks use the 1,000,000-row database from `select-data.sql` plus an index on `foo(id)` for `get`.
 
 ## Benchmark Data Files
 
 ### insert-transaction.sql
 
-Contains 10,000 INSERT statements wrapped in a transaction for the "insert literal file" benchmark.
+Contains 10,000 INSERT statements wrapped in a transaction for the `insert: literal file` benchmark.
 
 ### select-data.sql
 
-Contains 10,000 INSERT statements to populate the test database for the select benchmarks.
+Populates an in-memory database with 1,000,000 rows (`foo(id INT, txt TEXT)`) using 1,000 bulk `INSERT ... SELECT` statements over a power-of-two numbers table, followed by `COMMIT`.
 
 ## Architecture
 
-### Setup/Teardown Pattern
+### Suite Module Format
 
-Each benchmark follows this pattern to ensure only the actual operation is measured:
-
-```javascript
-{
-  async beforeEach(ctx) {
-    // Setup: Create database, create table, populate data
-    // NOT measured
-    ctx.db = new sqlite3.Database(':memory:');
-    await promisifyRun(ctx.db, 'CREATE TABLE foo ...');
-  },
-
-  async fn(ctx) {
-    // Benchmark: Only the operation to measure
-    // MEASURED
-    await insertData(ctx.db);
-  },
-
-  async afterEach(ctx) {
-    // Teardown: Close database
-    // NOT measured
-    await promisifyClose(ctx.db);
-  },
-}
-```
-
-### Context Object
-
-A context object (`ctx`) is passed between setup, benchmark, and teardown:
-- `ctx.db`: Database instance
-- Custom properties can be added as needed
-
-## Adding New Benchmarks
-
-1. Create a new JavaScript file in this directory (e.g., `update.js`)
-2. Export a `benchmarks` object with your benchmark functions:
+Each suite module exports a `prefix` and a `benchmarks` object. Each benchmark has `fn` plus optional `options` and lifecycle hooks:
 
 ```javascript
+const { loadSqlite3 } = require('./module');
+const sqlite3 = loadSqlite3();
+
 module.exports = {
-  benchmarks: {
-    'benchmark name': {
-      async beforeEach(ctx) {
-        // Setup - NOT measured
-        ctx.db = new sqlite3.Database(':memory:');
-        // ... create tables, populate data
-      },
+    prefix: 'example',
+    benchmarks: {
+        'benchmark name': (() => {
+            let db = null;
 
-      async fn(ctx) {
-        // Benchmark - MEASURED
-        // ... your operation here
-      },
-
-      async afterEach(ctx) {
-        // Teardown - NOT measured
-        await promisifyClose(ctx.db);
-      },
+            return {
+                options: { iterations: 5, time: 300 },
+                async beforeEach() {
+                    // Setup - NOT measured
+                    db = new sqlite3.Database(':memory:');
+                },
+                async fn() {
+                    // Operation - MEASURED
+                },
+                async afterEach() {
+                    // Teardown - NOT measured
+                    await promisifyClose(db);
+                },
+            };
+        })(),
     },
-  },
 };
 ```
 
-3. Import and add your benchmarks in `run.js`
-4. Add documentation for your benchmark in this README
+### Module Loading
+
+`module.js` resolves the module path from `--module`, `BENCHMARK_SQLITE3_PATH`, or the repository root, and loads the sqlite3 package once per process. This allows the same benchmark code to run against the local build or a published package installed under `tools/temp`.
+
+### Per-Benchmark Options
+
+tinybench options are merged per benchmark in `run.js`:
+
+```javascript
+const benchOptions = { ...DEFAULT_OPTIONS, ...(benchmark.options || {}) };
+```
+
+Suites use tighter `iterations`/`time` budgets for expensive operations (transactions and 10k/1M row queries) and higher sample counts for fast lookup operations.
+
+## Adding New Benchmarks
+
+1. Create a new JavaScript file in this directory (e.g., `update.js`) using `loadSqlite3()` from `./module`
+2. Export a `prefix` and a `benchmarks` object as shown above
+3. Register the suite in `loadSuites()` in `run.js`
+4. Add documentation for the benchmark in this README
 
 ## Notes
 
 - Benchmarks run in-memory (`:memory:`) by default for faster execution
 - Results may vary based on your hardware and system configuration
-- tinybench automatically determines the number of runs needed for statistical accuracy
+- tinybench runs until both the time budget and minimum iteration count are satisfied
 - Warmup iterations allow V8 to optimize the code before measurement
 - For meaningful comparisons, run benchmarks multiple times and compare the results
 

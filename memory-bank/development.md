@@ -281,10 +281,22 @@ This compares `@homeofthings/sqlite3` against:
 Internal performance benchmarks are in `tools/benchmark-internal`:
 
 ```bash
+yarn benchmark-internal
+# or
 node tools/benchmark-internal/run.js
 ```
 
-See [Project Overview](project-overview.md) for benchmark details.
+The matrix covers `insert`, `get`, `all`, `each`, and `map` with prepared and unprepared variants. To compare the local build against a published npm version (default base: `7.0.3`, default 10 rounds with median aggregation):
+
+```bash
+yarn benchmark-compare
+# or
+node tools/benchmark-internal/compare.js --base 7.0.3
+```
+
+The base package is installed into `tools/temp/benchmark-versions/<version>` and reused on later runs. Both versions run in isolated child processes. Use `--filter <text>` on either runner to select a subset of benchmarks, and `--rounds <n>` on `compare.js` to change the number of rounds.
+
+See [Project Overview](project-overview.md) and `tools/benchmark-internal/README.md` for details.
 
 ### Critical: Statement.finalize() Requires Callback
 

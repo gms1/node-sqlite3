@@ -217,7 +217,10 @@ yarn prebuild
 cd tools/benchmark-drivers && npm install && node index.js
 
 # Run internal benchmarks
-node tools/benchmark-internal/run.js
+yarn benchmark-internal
+
+# Compare local build against a published version (default base: 7.0.3, 10 rounds)
+yarn benchmark-compare
 ```
 
 ## CI/CD

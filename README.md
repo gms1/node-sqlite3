@@ -317,8 +317,20 @@ See [tools/benchmark-drivers/README.md](tools/benchmark-drivers/README.md) for d
 Internal performance benchmarks are available in `tools/benchmark-internal`:
 
 ```bash
+yarn benchmark-internal
+# or
 node tools/benchmark-internal/run.js
 ```
+
+The suite covers `insert`, `get`, `all`, `each`, and `map`, with prepared and unprepared variants. To compare the local build against a published npm version (default base: `7.0.3`, default 10 rounds with median aggregation):
+
+```bash
+yarn benchmark-compare
+# or
+node tools/benchmark-internal/compare.js --base 7.0.3
+```
+
+See [tools/benchmark-internal/README.md](tools/benchmark-internal/README.md) for details.
 
 # Contributors
 

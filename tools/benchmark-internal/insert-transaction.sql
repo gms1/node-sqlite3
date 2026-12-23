@@ -1,4 +1,3 @@
-CREATE TABLE foo (id INT, txt TEXT);
 BEGIN;
 INSERT INTO foo VALUES (0, 'Row 0');
 INSERT INTO foo VALUES (1, 'Row 1');
