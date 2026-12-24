@@ -379,6 +379,7 @@ The project uses three GitHub Actions workflows for continuous integration and r
    - Upload binaries as commit artifacts (`PREBUILD_NODE_VERSION` only, 7-day retention)
    - Upload binaries to GitHub Release (`PREBUILD_NODE_VERSION` + tag events only, uses `prebuilds/*/*.node` glob to avoid matching directories)
    - Upload coverage to Codecov (linux-x64 + `DEFAULT_NODE_VERSION` only)
+   - Run ASAN/LSan tests (linux-x64 + `DEFAULT_NODE_VERSION` only, after uploads): `yarn test:asan` with empty `CFLAGS`/`CXXFLAGS` (drops the release-only `gcc-preinclude.h`), builds the Debug ASAN addon and runs the suite
 
 6. **build-musl** — Builds Linux musl binaries using Docker (`tools/BinaryBuilder.Dockerfile` with `ALPINE_VARIANT`). Only runs on tag events or `workflow_dispatch`. Depends on `[verify-version, create-release]`. Two targets: `linux/amd64` and `linux/arm64`.
 

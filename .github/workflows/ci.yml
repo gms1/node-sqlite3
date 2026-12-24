@@ -247,6 +247,13 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           slug: gms1/node-sqlite3
 
+      - name: Run ASAN/LSan tests
+        if: matrix.platform == 'linux-x64' && matrix.node == env.DEFAULT_NODE_VERSION
+        env:
+          CFLAGS: ''
+          CXXFLAGS: ''
+        run: yarn test:asan
+
   build-musl:
     permissions:
       contents: write

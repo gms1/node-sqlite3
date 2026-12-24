@@ -1,6 +1,12 @@
 # Progress
 
 
+### ASAN/LSan step added to CI (2026-12-24)
+- Added a `Run ASAN/LSan tests` step to the `build` job in `.github/workflows/ci.yml`, after the Codecov upload and only for `matrix.platform == 'linux-x64' && matrix.node == env.DEFAULT_NODE_VERSION` (Ubuntu amd64, Node 26)
+- Step clears `CFLAGS`/`CXXFLAGS` so the Debug ASAN build does not inherit the release-only `-include ../src/gcc-preinclude.h` preinclude set for the job's prebuilds, then runs `yarn test:asan`
+- Local run: 338 passing under ASAN/LSan, no sanitizer reports, `ASAN/LSan test run passed`
+- Release/commit artifact and GitHub Release uploads happen before the ASAN step, so uploads are unaffected
+
 ### ASAN/LSan memory-leak test runner (2026-12-23)
 - Added `tools/asan/run.js`, `tools/asan/lsan.supp`, `tools/asan/README.md` and the `yarn test:asan` package script
 - Uses Node's built-in `asan` gyp variable: `node-gyp configure --debug --asan=1` and `node-gyp build --debug --asan=1`; no repository gyp edits
