@@ -1,6 +1,14 @@
 # Progress
 
 
+### Benchmark markdown reports and maintenance integration (2026-12-24)
+- `tools/benchmark-internal/compare.js` gained `--markdown` (print a markdown report) and `--output <file>` (write the report to a file, implies `--markdown`); existing text output is unchanged
+- Markdown report contains a metadata table (date, current version, base version, rounds, Node, platform, optional filter), a results table (base/current ops/s, ratio, rme, sample counts) and a Skipped/Errors list
+- New `tools/bin/benchmark-report.sh` runs `compare.js --output …` with default settings (`--base 7.0.3`, 10 rounds) and writes `docs/benchmarks/bench-<YYYY-MM-DD>-post-<version>.md`
+- `tools/bin/maintenance.sh` now runs the report as step 2, after `step1_upgrade` and before PR creation, only on `feature/*` branches; the report is committed separately (`docs: add benchmark report for post<version>`), pushed unless `--no-push`, skipped on `--dry-run`, and failure aborts the maintenance cycle; `--skip-benchmark` skips the step; subsequent steps renumbered 3–6
+- `compare.js` refactored so text and markdown output share `collectComparison()`
+- Docs updated: `README.md`, `docs/DEVELOP.md`, `tools/benchmark-internal/README.md`; eslint clean
+
 ### ASAN/LSan step added to CI (2026-12-24)
 - Added a `Run ASAN/LSan tests` step to the `build` job in `.github/workflows/ci.yml`, after the Codecov upload and only for `matrix.platform == 'linux-x64' && matrix.node == env.DEFAULT_NODE_VERSION` (Ubuntu amd64, Node 26)
 - Step clears `CFLAGS`/`CXXFLAGS` so the Debug ASAN build does not inherit the release-only `-include ../src/gcc-preinclude.h` preinclude set for the job's prebuilds, then runs `yarn test:asan`

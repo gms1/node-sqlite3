@@ -11,6 +11,7 @@
 #   --no-release         Skip version bump and npm publish after merge
 #   --skip-sqlite        Skip SQLite version check
 #   --skip-deps          Skip dependency upgrade check
+#   --skip-benchmark     Skip the benchmark report step
 #   --skip-version-check Skip the CI version check at the end
 #   --force-sqlite       Pass --force to upgrade-sqlite.sh (skip cooldown)
 #   -h, --help           Show this help message
@@ -24,6 +25,7 @@ readonly SCRIPT_DIR
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 readonly PROJECT_ROOT
 readonly UPGRADE_DEPS_SCRIPT="${SCRIPT_DIR}/upgrade-deps.sh"
+readonly BENCHMARK_REPORT_SCRIPT="${SCRIPT_DIR}/benchmark-report.sh"
 readonly CHECK_VERSIONS_SCRIPT="${SCRIPT_DIR}/check-versions.sh"
 
 # Determine the GitHub repo from the origin remote.
@@ -44,6 +46,7 @@ NO_PR=false
 NO_RELEASE=false
 SKIP_SQLITE=false
 SKIP_DEPS=false
+SKIP_BENCHMARK=false
 SKIP_VERSION_CHECK=false
 FORCE_SQLITE=false
 
@@ -57,10 +60,11 @@ Full maintenance cycle: upgrade dependencies, create PR, merge, and release.
 
 The script will:
   1. Run upgrade-deps.sh to check for SQLite bumps and dependency upgrades
-  2. Create a pull request for the changes
-  3. Wait for CI checks and merge the PR
-  4. If needed, bump the patch version and push tags (for releases)
-  5. Report available upgrades for versions pinned in the CI workflows
+  2. Run the internal benchmark comparison and commit the markdown report
+  3. Create a pull request for the changes
+  4. Wait for CI checks and merge the PR
+  5. If needed, bump the patch version and push tags (for releases)
+  6. Report available upgrades for versions pinned in the CI workflows
 
 Options:
   --dry-run            Show what would be done without making changes
@@ -69,6 +73,7 @@ Options:
   --no-release         Skip version bump and npm publish after merge
   --skip-sqlite        Skip SQLite version check
   --skip-deps          Skip dependency upgrade check
+  --skip-benchmark     Skip the benchmark report step
   --skip-version-check Skip the CI version check at the end
   --force-sqlite       Pass --force to upgrade-sqlite.sh (skip cooldown)
   -h, --help           Show this help message
@@ -80,6 +85,7 @@ Examples:
   $(basename "$0") --no-release         # Upgrade, PR, merge, but skip release
   $(basename "$0") --skip-sqlite        # Only upgrade dependencies
   $(basename "$0") --skip-deps          # Only check SQLite
+  $(basename "$0") --skip-benchmark     # Upgrade, PR, merge, release, but no benchmark report
   $(basename "$0") --skip-version-check # Upgrade, PR, merge, release, but no version report
 
 Exit Codes:
@@ -139,6 +145,10 @@ parse_args() {
                 ;;
             --skip-deps)
                 SKIP_DEPS=true
+                shift
+                ;;
+            --skip-benchmark)
+                SKIP_BENCHMARK=true
                 shift
                 ;;
             --skip-version-check)
@@ -223,8 +233,61 @@ step1_upgrade() {
     fi
 }
 
-step2_create_pr() {
-    log_step "2" "Create pull request"
+step2_benchmark_report() {
+    log_step "2" "Run internal benchmark comparison"
+
+    if [[ "$SKIP_BENCHMARK" == true ]]; then
+        log "Benchmark report skipped (--skip-benchmark)"
+        return
+    fi
+
+    if [[ "$DRY_RUN" == true ]]; then
+        log_dry "Would run: ${BENCHMARK_REPORT_SCRIPT}"
+        log_dry "Would commit the generated benchmark report"
+        return
+    fi
+
+    local current_branch
+    current_branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
+    if [[ ! "$current_branch" == feature/* ]]; then
+        log "Not on a feature branch (on: ${current_branch}), skipping benchmark report"
+        return
+    fi
+
+    if [[ ! -x "$BENCHMARK_REPORT_SCRIPT" ]]; then
+        echo "ERROR: Benchmark report script not found or not executable: ${BENCHMARK_REPORT_SCRIPT}" >&2
+        exit "$EXIT_GENERAL_ERROR"
+    fi
+
+    if ! "$BENCHMARK_REPORT_SCRIPT"; then
+        echo "ERROR: Benchmark report failed." >&2
+        exit "$EXIT_GENERAL_ERROR"
+    fi
+
+    local version
+    version="$(node -p "require('${PROJECT_ROOT}/package.json').version")"
+
+    git add docs/benchmarks
+    if git diff --cached --quiet; then
+        log "Benchmark report unchanged — nothing to commit"
+        return
+    fi
+
+    local commit_msg="docs: add benchmark report for post${version}"
+    git commit -m "$commit_msg"
+    log "Committed: ${commit_msg}"
+
+    if [[ "$NO_PUSH" == true ]]; then
+        log "Push skipped (--no-push)"
+        return
+    fi
+
+    git push -u origin "$current_branch"
+    log "Pushed benchmark report to origin/${current_branch}"
+}
+
+step3_create_pr() {
+    log_step "3" "Create pull request"
 
     if [[ "$NO_PR" == true ]]; then
         log "PR creation skipped (--no-pr)"
@@ -284,8 +347,8 @@ step2_create_pr() {
     log "Created PR: $pr_url"
 }
 
-step3_merge_pr() {
-    log_step "3" "Wait for CI checks and merge PR"
+step4_merge_pr() {
+    log_step "4" "Wait for CI checks and merge PR"
 
     if [[ "$NO_PR" == true ]]; then
         log "Merge skipped (--no-pr)"
@@ -410,8 +473,8 @@ step3_merge_pr() {
     git branch --delete --force "$current_branch"
 }
 
-step4_release() {
-    log_step "4" "Determine if release is needed"
+step5_release() {
+    log_step "5" "Determine if release is needed"
 
     if [[ "$NO_RELEASE" == true ]]; then
         log "Release step skipped (--no-release)"
@@ -483,8 +546,8 @@ step4_release() {
     log "  gh workflow run publish.yml --repo ${GH_REPO} -f tag=v${new_version}"
 }
 
-step5_check_versions() {
-    log_step "5" "Check for available CI version upgrades"
+step6_check_versions() {
+    log_step "6" "Check for available CI version upgrades"
 
     if [[ "$SKIP_VERSION_CHECK" == true ]]; then
         log "Version check skipped (--skip-version-check)"
@@ -527,13 +590,16 @@ main() {
     # Step 1: Run upgrade-deps.sh (handles SQLite bumps and dependency upgrades)
     step1_upgrade
 
-    # Steps 2-4: PR, merge, release
-    step2_create_pr
-    step3_merge_pr
-    step4_release
+    # Step 2: Run internal benchmark comparison and commit the report
+    step2_benchmark_report
 
-    # Step 5: Report available upgrades for versions pinned in the CI workflows
-    step5_check_versions
+    # Steps 3-5: PR, merge, release
+    step3_create_pr
+    step4_merge_pr
+    step5_release
+
+    # Step 6: Report available upgrades for versions pinned in the CI workflows
+    step6_check_versions
 
     echo ""
     echo "╔══════════════════════════════════════════════════════════════╗"

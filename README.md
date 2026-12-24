@@ -330,6 +330,14 @@ yarn benchmark-compare
 node tools/benchmark-internal/compare.js --base 7.0.3
 ```
 
+To record a comparison as a markdown report in `docs/benchmarks/` (also run automatically by `tools/bin/maintenance.sh` before the PR is created):
+
+```bash
+tools/bin/benchmark-report.sh
+```
+
+Run this after significant changes to the native addon in `src/`.
+
 See [tools/benchmark-internal/README.md](tools/benchmark-internal/README.md) for details.
 
 # Contributors

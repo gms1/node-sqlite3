@@ -296,6 +296,14 @@ node tools/benchmark-internal/compare.js --base 7.0.3
 
 The base package is installed into `tools/temp/benchmark-versions/<version>` and reused on later runs. Both versions run in isolated child processes. Use `--filter <text>` on either runner to select a subset of benchmarks, and `--rounds <n>` on `compare.js` to change the number of rounds.
 
+For a markdown report, run:
+
+```bash
+tools/bin/benchmark-report.sh
+```
+
+It runs `compare.js` with the default settings (`--base 7.0.3`, 10 rounds) and writes `docs/benchmarks/bench-<YYYY-MM-DD>-post-<version>.md`. `compare.js` itself supports `--markdown` (print to stdout) and `--output <file>` (write to a file, implies `--markdown`). `maintenance.sh` runs this automatically as step 2 (before the PR is created) on feature branches and commits the report separately; use `--skip-benchmark` to skip it. Run it manually after significant changes to the native addon in `src/`.
+
 See [Project Overview](project-overview.md) and `tools/benchmark-internal/README.md` for details.
 
 ## Memory Leak Testing
@@ -380,6 +388,7 @@ yarn test
 2. Rebuild: `yarn rebuild`
 3. Run lint: `yarn lint --fix`
 4. Run tests: `yarn test`
+5. For performance-relevant changes, run `tools/bin/benchmark-report.sh` and commit the report in `docs/benchmarks/`
 
 ### JavaScript Code Changes
 

@@ -45,9 +45,15 @@ node-sqlite3/
 ├── test/                       # Test suite (mocha)
 │   ├── esm.test.mjs            # ESM-specific tests
 │   └── *.test.js               # CJS tests
+├── docs/                       # Documentation
+│   ├── API.md                  # API reference
+│   ├── DEVELOP.md              # Development and release workflow
+│   └── benchmarks/             # Committed internal benchmark reports
 ├── tools/                      # Development tools
 │   ├── bin/                    # Utility scripts
 │   │   ├── maintenance.sh      # Full maintenance cycle orchestrator
+│   │   ├── benchmark-report.sh # Run internal comparison and write markdown report
+│   │   ├── check-versions.sh   # Check pinned CI versions
 │   │   ├── upgrade-deps.sh     # Dependency upgrade automation
 │   │   └── upgrade-sqlite.sh   # SQLite version upgrade automation
 │   ├── benchmark-drivers/      # Driver comparison benchmarks
@@ -221,6 +227,9 @@ yarn benchmark-internal
 
 # Compare local build against a published version (default base: 7.0.3, 10 rounds)
 yarn benchmark-compare
+
+# Write a markdown comparison report to docs/benchmarks/
+tools/bin/benchmark-report.sh
 ```
 
 ## CI/CD

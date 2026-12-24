@@ -86,6 +86,25 @@ operations: db.get                           46471.40        46804.70    1.01x  
 
 Errors and missing APIs in the base version are shown as `n/a` and listed under `=== SKIPPED / ERRORS ===`.
 
+### Markdown Reports
+
+`compare.js` can also render the comparison as a markdown report:
+
+```bash
+node tools/benchmark-internal/compare.js --markdown
+node tools/benchmark-internal/compare.js --output docs/benchmarks/report.md
+```
+
+`--output <file>` writes the report to a file and implies `--markdown`. The report includes a metadata table (date, current/base versions, rounds, Node version, platform, optional filter) followed by the benchmark results table and a skipped/errors section.
+
+To run the comparison with the default settings and write it to `docs/benchmarks/bench-<YYYY-MM-DD>-post-<version>.md`, use the wrapper script:
+
+```bash
+tools/bin/benchmark-report.sh
+```
+
+The wrapper is called automatically by `tools/bin/maintenance.sh` before the PR is created and commits the generated report separately. Run it manually after significant changes to the native addon (`src/`).
+
 ### Options for run.js
 
 - `--module <path>`: Load sqlite3 from the specified module directory instead of the repository root. The `BENCHMARK_SQLITE3_PATH` environment variable is also supported.

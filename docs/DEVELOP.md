@@ -89,6 +89,9 @@ tools/bin/maintenance.sh --no-push
 # Skip the release step after merging
 tools/bin/maintenance.sh --no-release
 
+# Skip the benchmark report step
+tools/bin/maintenance.sh --skip-benchmark
+
 # Skip the CI version check at the end
 tools/bin/maintenance.sh --skip-version-check
 ```
@@ -96,12 +99,23 @@ tools/bin/maintenance.sh --skip-version-check
 The script performs these steps:
 
 1. **Upgrade** dependencies and SQLite via [`upgrade-deps.sh`](../tools/bin/upgrade-deps.sh) — a SQLite bump and dependency upgrades from one run land on the same feature branch and are covered by a single PR
-2. **Create** a pull request with the upgrade changes
-3. **Wait** for CI checks to pass, then **merge** the PR, delete its local and remote branch, and pull the merged changes into `main`
-4. **Release** — if the PR contains a SQLite bump or unpublished security fix, bump the patch version, push tags, and trigger npm publish
-5. **Report** available upgrades for the versions pinned in the CI workflows (Node.js, Electron, Alpine, Ubuntu runners) via [`check-versions.sh`](../tools/bin/check-versions.sh)
+2. **Benchmark** — run the internal benchmark comparison via [`benchmark-report.sh`](../tools/bin/benchmark-report.sh) and commit the generated markdown report (`docs/benchmarks/bench-<YYYY-MM-DD>-post-<version>.md`) as a separate commit (skipped with `--skip-benchmark`; aborts the maintenance cycle on failure)
+3. **Create** a pull request with the upgrade changes
+4. **Wait** for CI checks to pass, then **merge** the PR, delete its local and remote branch, and pull the merged changes into `main`
+5. **Release** — if the PR contains a SQLite bump or unpublished security fix, bump the patch version, push tags, and trigger npm publish
+6. **Report** available upgrades for the versions pinned in the CI workflows (Node.js, Electron, Alpine, Ubuntu runners) via [`check-versions.sh`](../tools/bin/check-versions.sh)
 
-> **Note:** Step 1 delegates to [`upgrade-deps.sh`](../tools/bin/upgrade-deps.sh), which itself delegates SQLite bumps to [`upgrade-sqlite.sh`](../tools/bin/upgrade-sqlite.sh). Step 5 is warning-only and never affects the maintenance result.
+> **Note:** Step 1 delegates to [`upgrade-deps.sh`](../tools/bin/upgrade-deps.sh), which itself delegates SQLite bumps to [`upgrade-sqlite.sh`](../tools/bin/upgrade-sqlite.sh). Step 6 is warning-only and never affects the maintenance result.
+
+### Benchmark Reports for Native Addon Changes
+
+The [`tools/bin/benchmark-report.sh`](../tools/bin/benchmark-report.sh) script runs [`compare.js`](../tools/benchmark-internal/compare.js) with its defaults and writes the comparison to `docs/benchmarks/bench-<YYYY-MM-DD>-post-<version>.md`:
+
+```bash
+tools/bin/benchmark-report.sh
+```
+
+Run it whenever you make significant changes to the native addon in `src/` (or after a SQLite bump) and commit the generated report with your change. It is also called automatically by [`maintenance.sh`](../tools/bin/maintenance.sh) before the PR is created.
 
 ### Check CI Version Pins: `check-versions.sh`
 
@@ -301,4 +315,5 @@ This ensures:
 Before committing changes:
 1. Run `yarn lint --fix` to fix code style issues
 2. Run `yarn test` to ensure all tests pass
-3. Review changes before pushing
+3. For significant changes to the native addon in `src/`, run `tools/bin/benchmark-report.sh` and include the report
+4. Review changes before pushing

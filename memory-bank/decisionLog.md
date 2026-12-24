@@ -2,6 +2,27 @@
 
 ## Technical Decisions
 
+### 2026-12-24: Benchmark Report Automation
+
+**Decision**: Run the internal benchmark comparison automatically in `maintenance.sh` as step 2 (after `step1_upgrade`, before PR creation) and commit the markdown report separately. The wrapper `tools/bin/benchmark-report.sh` runs `compare.js` with its defaults and writes `docs/benchmarks/bench-<YYYY-MM-DD>-post-<version>.md`.
+
+**Rationale**:
+- Single call site after all upgrades avoids running the benchmark twice (upgrade-deps/upgrade-sqlite only prepare the branch; the PR is created by maintenance.sh)
+- Running before PR creation includes SQLite bumps and dependency upgrades and ensures the report reaches the PR
+- A separate `docs: add benchmark report for post<version>` commit keeps the upgrade commit clean and the report easily identifiable
+- Failing benchmark generation aborts the maintenance cycle instead of silently producing an incomplete PR
+- `compare.js` keeps existing text output unchanged and adds `--markdown`/`--output`, sharing `collectComparison()` with the text renderer
+
+**Details**:
+- Skipped with `--skip-benchmark`, on `--dry-run`, when not on a `feature/*` branch, or when the report is unchanged
+- `maintenance.sh` steps after the new step renumbered (PR = 3, merge = 4, release = 5, version check = 6)
+- Report script intentionally takes no options; use `compare.js --markdown|--output` directly for custom runs (e.g. after significant native addon changes)
+
+**Files**:
+- `tools/benchmark-internal/compare.js`, `tools/bin/benchmark-report.sh`, `tools/bin/maintenance.sh`, `README.md`, `docs/DEVELOP.md`, `tools/benchmark-internal/README.md`
+
+---
+
 ### 2026-04-25: CI/CD Pipeline Design
 
 **Decision**: Use three GitHub Actions workflows for CI/CD: `ci.yml` (build, test, package), `publish.yml` (npm publish), and `test-npm-package.yml` (reusable smoke tests).
