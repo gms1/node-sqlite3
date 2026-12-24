@@ -4,11 +4,16 @@
 # Keep this list narrow. Do not suppress broad prefixes that could hide
 # allocations made by node_sqlite3 or the bundled SQLite library.
 #
-# No suppressions are enabled by default: the current test suite passes
-# without LSan reports. If a confirmed Node.js/V8/libuv false positive is
-# found, add a narrow suppression below and document it in README.md.
+# If a confirmed Node.js/V8/libuv/OpenSSL false positive is found, add a
+# narrow suppression below and document it in README.md.
 #
 # Examples:
 # leak:v8::internal::Isolate::Init
 # leak:node::Start
 # leak:uv_run
+
+# Node.js 26.13.x / OpenSSL startup: a 24-byte allocation in
+# ossl_load_builtin_compressions is not freed before process exit.
+# Confirmed Node.js false positive (stack contains no node_sqlite3 or SQLite frames).
+# See README.md "LSan suppressions".
+leak:ossl_load_builtin_compressions

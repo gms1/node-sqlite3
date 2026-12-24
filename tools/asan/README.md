@@ -75,12 +75,20 @@ This is a timing failure, not a sanitizer report. Pass
 
 ## LSan suppressions
 
-`lsan.supp` is passed via `LSAN_OPTIONS=suppressions=<path>`. It starts without
-active suppressions. If a confirmed Node.js/V8/libuv false positive appears,
-add a narrow `leak:` pattern and document it here. Avoid broad patterns that
-could mask allocations from node_sqlite3 or SQLite.
+`lsan.supp` is passed via `LSAN_OPTIONS=suppressions=<path>`. If a confirmed
+Node.js/V8/libuv/OpenSSL false positive appears, add a narrow `leak:` pattern
+and document it here. Avoid broad patterns that could mask allocations from
+node_sqlite3 or SQLite.
 
-The current suite does not report any LSan leaks.
+Current suppressions:
+
+- `leak:ossl_load_builtin_compressions` — in Node.js 26.13.x (OpenSSL startup),
+  a 24-byte `CRYPTO_malloc` allocation in `ossl_load_builtin_compressions` is
+  not freed before exit. The reported stack contains only Node.js/OpenSSL
+  frames, no `node_sqlite3` or SQLite frames. Also caused the
+  `uncatchable-exceptions` child scenario to exit with code 1 instead of 0,
+  because the child inherits `ASAN_OPTIONS=detect_leaks=1`; the LSan report at
+  process exit changed its exit status.
 
 ## Cleanup and interrupted runs
 
