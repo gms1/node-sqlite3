@@ -251,6 +251,34 @@ SQLite uses a numeric version format `XYYZZ00` where:
 
 For example, SQLite **3.53.3** → numeric version **3530300**.
 
+### Compile Against Any SQLite Version: `compile-sqlite-version.sh`
+
+The [`tools/bin/compile-sqlite-version.sh`](../tools/bin/compile-sqlite-version.sh) script downloads a specific SQLite version, builds it as an external prefix, and compiles the addon against it in an isolated sandbox under `tools/temp/`. This is a compile-only check — no tests are built or run, and the repository's own `build/` directory is untouched.
+
+```bash
+# Numeric version (same as bundled SQLite)
+tools/bin/compile-sqlite-version.sh 3550000
+
+# Dotted version (equivalent)
+tools/bin/compile-sqlite-version.sh 3.55.0
+
+# Legacy version (uses the old tarball download)
+tools/bin/compile-sqlite-version.sh 3.6.23
+```
+
+The script:
+
+1. **Validates** the version (numeric `XYYZZ00` or dotted `X.Y.Z[.W]`)
+2. **Resolves** the amalgamation download URL (modern zip, year-directory zip, or legacy tarball for older releases)
+3. **Downloads** the archive to `tools/temp/compile-sqlite-<version>/download/` and verifies its SHA3-256 checksum when the download page lists it
+4. **Extracts** the amalgamation and verifies that `SQLITE_VERSION` in the header matches the requested version
+5. **Builds** `sqlite3.h` and `libsqlite3.so`/`libsqlite3.dylib` into the sandbox `prefix/` (Linux and macOS only)
+6. **Builds the addon** with `node-gyp rebuild --sqlite=<prefix>` in `tools/temp/compile-sqlite-<version>/build-tree/`
+
+The sandbox persists between runs and the downloaded archive is reused; remove `tools/temp/compile-sqlite-<version>/` to start fresh. Exit codes: `0` success, `1` usage error, `2` download/extraction/version check failure, `3` SQLite library build failure, `4` addon build failure.
+
+The oldest version known to compile is **3.6.23**; CI runs this script against 3.6.23 on every push and pull request. Features introduced in later SQLite releases must be guarded in `src/` (e.g. `SQLITE_OPEN_URI`, `SQLITE_LIMIT_WORKER_THREADS`).
+
 ### Key Files
 
 | File                             | Purpose                                                                       |
@@ -260,6 +288,7 @@ For example, SQLite **3.53.3** → numeric version **3530300**.
 | `deps/sqlite-amalgamation-*.zip` | The bundled SQLite amalgamation archive                                       |
 | `deps/extract.js`                | Used at build time to extract the amalgamation zip                            |
 | `tools/bin/upgrade-sqlite.sh`    | Automated SQLite version upgrade script                                        |
+| `tools/bin/compile-sqlite-version.sh` | Compiles the addon against any SQLite version in an isolated sandbox       |
 | `README.md`                      | Human-readable version reference                                              |
 
 ## Upgrading Dependencies
