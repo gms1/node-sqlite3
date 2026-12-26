@@ -7,6 +7,8 @@ describe('constants', function() {
         assert.ok(sqlite3.OPEN_READWRITE === 2);
         assert.ok(sqlite3.OPEN_CREATE === 4);
         assert.ok(sqlite3.OPEN_URI === 0x00000040);
+        assert.ok(sqlite3.OPEN_MEMORY === 0x00000080);
+        assert.ok(sqlite3.OPEN_NOFOLLOW === 0x01000000);
         assert.ok(sqlite3.OPEN_FULLMUTEX === 0x00010000);
         assert.ok(sqlite3.OPEN_SHAREDCACHE === 0x00020000);
         assert.ok(sqlite3.OPEN_PRIVATECACHE === 0x00040000);
@@ -40,5 +42,20 @@ describe('constants', function() {
         assert.ok(sqlite3.FORMAT === 24);
         assert.ok(sqlite3.RANGE === 25);
         assert.ok(sqlite3.NOTADB === 26);
+    });
+
+    it('should have the extended constraint error flags', function () {
+        assert.ok(typeof sqlite3.CONSTRAINT_CHECK === 'number');
+        assert.ok(typeof sqlite3.CONSTRAINT_COMMITHOOK === 'number');
+        assert.ok(typeof sqlite3.CONSTRAINT_FOREIGNKEY === 'number');
+        assert.ok(typeof sqlite3.CONSTRAINT_FUNCTION === 'number');
+        assert.ok(typeof sqlite3.CONSTRAINT_NOTNULL === 'number');
+        assert.ok(typeof sqlite3.CONSTRAINT_PRIMARYKEY === 'number');
+        assert.ok(typeof sqlite3.CONSTRAINT_TRIGGER === 'number');
+        assert.ok(typeof sqlite3.CONSTRAINT_UNIQUE === 'number');
+        assert.ok(typeof sqlite3.CONSTRAINT_VTAB === 'number');
+        assert.ok(typeof sqlite3.CONSTRAINT_ROWID === 'number');
+        assert.ok(typeof sqlite3.CONSTRAINT_PINNED === 'number');
+        assert.ok(typeof sqlite3.CONSTRAINT_DATATYPE === 'number');
     });
 });

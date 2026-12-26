@@ -681,7 +681,7 @@ describe('SqliteStatement', () => {
                 assert.match(err.message, /UNIQUE/);
                 assert.strictEqual(err.code, 'SQLITE_CONSTRAINT');
                 assert.strictEqual(err.errno, sqlite3.CONSTRAINT);
-                assert.strictEqual(err.errnoExtended, 2067);
+                assert.strictEqual(err.errnoExtended, sqlite3.CONSTRAINT_UNIQUE);
                 return true;
             });
             await stmt.finalize();

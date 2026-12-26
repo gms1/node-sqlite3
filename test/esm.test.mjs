@@ -25,6 +25,8 @@ import {
     OPEN_SHAREDCACHE,
     OPEN_PRIVATECACHE,
     OPEN_URI,
+    OPEN_MEMORY,
+    OPEN_NOFOLLOW,
     VERSION,
     SOURCE_ID,
     VERSION_NUMBER,
@@ -129,6 +131,14 @@ describe('ESM Support', () => {
 
         it('should export OPEN_URI constant', () => {
             assert.strictEqual(typeof OPEN_URI, 'number');
+        });
+
+        it('should export OPEN_MEMORY constant', () => {
+            assert.strictEqual(typeof OPEN_MEMORY, 'number');
+        });
+
+        it('should export OPEN_NOFOLLOW constant', () => {
+            assert.strictEqual(typeof OPEN_NOFOLLOW, 'number');
         });
 
         it('should export VERSION string', () => {

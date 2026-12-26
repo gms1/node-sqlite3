@@ -862,11 +862,11 @@ db.get('SELECT * FROM missing', (err) => {
 ```
 
 - `errno` — primary numeric SQLite result code, compare against the exported constants, e.g. `err.errno === sqlite3.BUSY`
-- `errnoExtended` — extended numeric SQLite result code, e.g. `2067` (`SQLITE_CONSTRAINT_UNIQUE`) for a UNIQUE constraint violation while `errno` is `19` (`sqlite3.CONSTRAINT`). Equals `errno` when SQLite has no extended variant for the error.
+- `errnoExtended` — extended numeric SQLite result code, e.g. `sqlite3.CONSTRAINT_UNIQUE` (`2067`, `SQLITE_CONSTRAINT_UNIQUE`) for a UNIQUE constraint violation while `errno` is `19` (`sqlite3.CONSTRAINT`). Equals `errno` when SQLite has no extended variant for the error.
 - `code` — string name of the primary SQLite result code, e.g. `'SQLITE_ERROR'` or `'SQLITE_INTERRUPT'`
 - `message` — `"<code>: <SQLite error message>"`
 
-`errno` and `code` report the primary result code (see [Constants](#constants)); only primary constants are exported, so extended result codes are compared as plain numbers. Errors raised by the JavaScript layer itself or by the native layer for an already closed database, finalized statement or finished backup carry `errno`, `errnoExtended` and `code` set to `sqlite3.MISUSE` (`21`) and `'SQLITE_MISUSE'`.
+`errno` and `code` report the primary result code (see [Constants](#constants)). Constants for extended constraint result codes are exported as well; a constant is `undefined` if the linked SQLite version does not define it. Errors raised by the JavaScript layer itself or by the native layer for an already closed database, finalized statement or finished backup carry `errno`, `errnoExtended` and `code` set to `sqlite3.MISUSE` (`21`) and `'SQLITE_MISUSE'`.
 
 ---
 
@@ -881,6 +881,9 @@ const sqlite3 = require('@homeofthings/sqlite3');
 sqlite3.OPEN_READONLY;   // 0x00000001
 sqlite3.OPEN_READWRITE;  // 0x00000002
 sqlite3.OPEN_CREATE;     // 0x00000004
+sqlite3.OPEN_URI;        // 0x00000040
+sqlite3.OPEN_MEMORY;     // 0x00000080
+sqlite3.OPEN_NOFOLLOW;   // 0x01000000
 
 // Error codes
 sqlite3.OK;              // 0
@@ -902,14 +905,26 @@ sqlite3.PROTOCOL;        // 15
 sqlite3.EMPTY;           // 16
 sqlite3.SCHEMA;          // 17
 sqlite3.TOOBIG;          // 18
-sqlite3.CONSTRAINT;      // 19
-sqlite3.MISMATCH;        // 20
-sqlite3.MISUSE;          // 21
-sqlite3.NOLFS;           // 22
-sqlite3.AUTH;            // 23
-sqlite3.FORMAT;          // 24
-sqlite3.RANGE;           // 25
-sqlite3.NOTADB;          // 26
+sqlite3.CONSTRAINT;            // 19
+sqlite3.CONSTRAINT_CHECK;      // 275  (SQLITE_CONSTRAINT | (1<<8))
+sqlite3.CONSTRAINT_COMMITHOOK; // 531  (SQLITE_CONSTRAINT | (2<<8))
+sqlite3.CONSTRAINT_FOREIGNKEY; // 787  (SQLITE_CONSTRAINT | (3<<8))
+sqlite3.CONSTRAINT_FUNCTION;   // 1043 (SQLITE_CONSTRAINT | (4<<8))
+sqlite3.CONSTRAINT_NOTNULL;    // 1299 (SQLITE_CONSTRAINT | (5<<8))
+sqlite3.CONSTRAINT_PRIMARYKEY; // 1555 (SQLITE_CONSTRAINT | (6<<8))
+sqlite3.CONSTRAINT_TRIGGER;    // 1811 (SQLITE_CONSTRAINT | (7<<8))
+sqlite3.CONSTRAINT_UNIQUE;     // 2067 (SQLITE_CONSTRAINT | (8<<8))
+sqlite3.CONSTRAINT_VTAB;       // 2323 (SQLITE_CONSTRAINT | (9<<8))
+sqlite3.CONSTRAINT_ROWID;      // 2579 (SQLITE_CONSTRAINT |(10<<8))
+sqlite3.CONSTRAINT_PINNED;     // 2835 (SQLITE_CONSTRAINT |(11<<8))
+sqlite3.CONSTRAINT_DATATYPE;   // 3091 (SQLITE_CONSTRAINT |(12<<8))
+sqlite3.MISMATCH;              // 20
+sqlite3.MISUSE;                // 21
+sqlite3.NOLFS;                 // 22
+sqlite3.AUTH;                  // 23
+sqlite3.FORMAT;                // 24
+sqlite3.RANGE;                 // 25
+sqlite3.NOTADB;                // 26
 ```
 
 ---

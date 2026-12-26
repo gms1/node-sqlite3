@@ -20,6 +20,30 @@ Napi::Object RegisterModule(Napi::Env env, Napi::Object exports) {
     Statement::Init(env, exports);
     Backup::Init(env, exports);
 
+    // Open flags deliberately not exported (keep them undefined):
+    //
+    //   SQLITE_OPEN_DELETEONCLOSE, SQLITE_OPEN_EXCLUSIVE, SQLITE_OPEN_AUTOPROXY,
+    //   SQLITE_OPEN_MAIN_DB, SQLITE_OPEN_TEMP_DB, SQLITE_OPEN_TRANSIENT_DB,
+    //   SQLITE_OPEN_MAIN_JOURNAL, SQLITE_OPEN_TEMP_JOURNAL,
+    //   SQLITE_OPEN_SUBJOURNAL, SQLITE_OPEN_SUPER_JOURNAL,
+    //   SQLITE_OPEN_MASTER_JOURNAL, SQLITE_OPEN_WAL
+    //     VFS-only flags intended for sqlite3_vfs.xOpen(). They are not valid
+    //     arguments to sqlite3_open_v2(), which masks them off today but may
+    //     reject them in future versions. In particular, SQLITE_OPEN_EXCLUSIVE
+    //     is a no-op for sqlite3_open_v2() and does not fail if the file exists.
+    //
+    //   SQLITE_OPEN_NOMUTEX
+    //     Selects multi-thread mode. This addon shares a connection across libuv
+    //     worker threads and serializes same-connection access with
+    //     sqlite3_db_mutex() around prepare/bind/step/backup calls. With NOMUTEX
+    //     no db mutex is allocated in a default build, so those locks become
+    //     no-ops while SQLite does not guard concurrent use of one connection.
+    //     NOMUTEX also takes precedence over FULLMUTEX in sqlite3_open_v2().
+    //
+    //   SQLITE_OPEN_EXRESCODE
+    //     Turns on extended result code mode for the connection. This addon
+    //     exposes primary result codes as errno/code (sqlite_code_string) and
+    //     reads extended codes separately via sqlite3_extended_errcode().
     exports.DefineProperties({
         DEFINE_CONSTANT_INTEGER(exports, SQLITE_OPEN_READONLY, OPEN_READONLY)
         DEFINE_CONSTANT_INTEGER(exports, SQLITE_OPEN_READWRITE, OPEN_READWRITE)
@@ -27,6 +51,12 @@ Napi::Object RegisterModule(Napi::Env env, Napi::Object exports) {
         DEFINE_CONSTANT_INTEGER(exports, SQLITE_OPEN_FULLMUTEX, OPEN_FULLMUTEX)
 #ifdef SQLITE_OPEN_URI
         DEFINE_CONSTANT_INTEGER(exports, SQLITE_OPEN_URI, OPEN_URI)
+#endif
+#ifdef SQLITE_OPEN_MEMORY
+        DEFINE_CONSTANT_INTEGER(exports, SQLITE_OPEN_MEMORY, OPEN_MEMORY)
+#endif
+#ifdef SQLITE_OPEN_NOFOLLOW
+        DEFINE_CONSTANT_INTEGER(exports, SQLITE_OPEN_NOFOLLOW, OPEN_NOFOLLOW)
 #endif
         DEFINE_CONSTANT_INTEGER(exports, SQLITE_OPEN_SHAREDCACHE, OPEN_SHAREDCACHE)
         DEFINE_CONSTANT_INTEGER(exports, SQLITE_OPEN_PRIVATECACHE, OPEN_PRIVATECACHE)
@@ -63,6 +93,43 @@ Napi::Object RegisterModule(Napi::Env env, Napi::Object exports) {
         DEFINE_CONSTANT_INTEGER(exports, SQLITE_FORMAT, FORMAT)
         DEFINE_CONSTANT_INTEGER(exports, SQLITE_RANGE, RANGE)
         DEFINE_CONSTANT_INTEGER(exports, SQLITE_NOTADB, NOTADB)
+
+#ifdef SQLITE_CONSTRAINT_CHECK
+        DEFINE_CONSTANT_INTEGER(exports, SQLITE_CONSTRAINT_CHECK, CONSTRAINT_CHECK)
+#endif
+#ifdef SQLITE_CONSTRAINT_COMMITHOOK
+        DEFINE_CONSTANT_INTEGER(exports, SQLITE_CONSTRAINT_COMMITHOOK, CONSTRAINT_COMMITHOOK)
+#endif
+#ifdef SQLITE_CONSTRAINT_FOREIGNKEY
+        DEFINE_CONSTANT_INTEGER(exports, SQLITE_CONSTRAINT_FOREIGNKEY, CONSTRAINT_FOREIGNKEY)
+#endif
+#ifdef SQLITE_CONSTRAINT_FUNCTION
+        DEFINE_CONSTANT_INTEGER(exports, SQLITE_CONSTRAINT_FUNCTION, CONSTRAINT_FUNCTION)
+#endif
+#ifdef SQLITE_CONSTRAINT_NOTNULL
+        DEFINE_CONSTANT_INTEGER(exports, SQLITE_CONSTRAINT_NOTNULL, CONSTRAINT_NOTNULL)
+#endif
+#ifdef SQLITE_CONSTRAINT_PRIMARYKEY
+        DEFINE_CONSTANT_INTEGER(exports, SQLITE_CONSTRAINT_PRIMARYKEY, CONSTRAINT_PRIMARYKEY)
+#endif
+#ifdef SQLITE_CONSTRAINT_TRIGGER
+        DEFINE_CONSTANT_INTEGER(exports, SQLITE_CONSTRAINT_TRIGGER, CONSTRAINT_TRIGGER)
+#endif
+#ifdef SQLITE_CONSTRAINT_UNIQUE
+        DEFINE_CONSTANT_INTEGER(exports, SQLITE_CONSTRAINT_UNIQUE, CONSTRAINT_UNIQUE)
+#endif
+#ifdef SQLITE_CONSTRAINT_VTAB
+        DEFINE_CONSTANT_INTEGER(exports, SQLITE_CONSTRAINT_VTAB, CONSTRAINT_VTAB)
+#endif
+#ifdef SQLITE_CONSTRAINT_ROWID
+        DEFINE_CONSTANT_INTEGER(exports, SQLITE_CONSTRAINT_ROWID, CONSTRAINT_ROWID)
+#endif
+#ifdef SQLITE_CONSTRAINT_PINNED
+        DEFINE_CONSTANT_INTEGER(exports, SQLITE_CONSTRAINT_PINNED, CONSTRAINT_PINNED)
+#endif
+#ifdef SQLITE_CONSTRAINT_DATATYPE
+        DEFINE_CONSTANT_INTEGER(exports, SQLITE_CONSTRAINT_DATATYPE, CONSTRAINT_DATATYPE)
+#endif
 
         DEFINE_CONSTANT_INTEGER(exports, SQLITE_LIMIT_LENGTH, LIMIT_LENGTH)
         DEFINE_CONSTANT_INTEGER(exports, SQLITE_LIMIT_SQL_LENGTH, LIMIT_SQL_LENGTH)
