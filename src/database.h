@@ -45,10 +45,11 @@ public:
         Database* db;
         Napi::FunctionReference callback;
         int status;
+        int statusExtended;
         std::string message;
 
         Baton(Database* db_, Napi::Function cb_) :
-                db(db_), status(SQLITE_OK) {
+                db(db_), status(SQLITE_OK), statusExtended(SQLITE_OK) {
             db->Ref();
             if (!cb_.IsUndefined() && cb_.IsFunction()) {
                 callback.Reset(cb_, 1);

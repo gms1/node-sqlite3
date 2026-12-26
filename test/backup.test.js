@@ -93,6 +93,7 @@ describe('backup', function() {
             backup.step(1, function(err) {
                 if (!err) throw new Error('should have an error');
                 if (err.errno == sqlite3.MISUSE &&
+                  err.errnoExtended === sqlite3.MISUSE &&
                     err.message === 'SQLITE_MISUSE: Backup is already finished') {
                     done();
                 }

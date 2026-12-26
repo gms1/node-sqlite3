@@ -60,7 +60,8 @@ template <class T> void Backup::Error(T* baton) {
     Backup* backup = baton->backup;
     // Fail hard on logic errors.
     assert(backup->status != 0);
-    EXCEPTION(Napi::String::New(env, backup->message), backup->status, exception);
+    EXCEPTION(Napi::String::New(env, backup->message), backup->status,
+              backup->statusExtended, exception);
 
     Napi::Function cb = baton->callback.Value();
 
@@ -81,7 +82,8 @@ void Backup::CleanQueue() {
     if (inited && !queue.empty()) {
         // This backup has already been initialized and is now finished.
         // Fire error for all remaining items in the queue.
-        EXCEPTION(Napi::String::New(env, "Backup is already finished"), SQLITE_MISUSE, exception);
+        EXCEPTION(Napi::String::New(env, "Backup is already finished"),
+                  SQLITE_MISUSE, SQLITE_MISUSE, exception);
         Napi::Value argv[] = { exception };
         bool called = false;
 
@@ -211,6 +213,9 @@ void Backup::Work_Initialize(napi_env e, void* data) {
 
     if (backup->status != SQLITE_OK) {
         backup->message = std::string(sqlite3_errmsg(backup->_destDb));
+        backup->statusExtended =
+            backup->_otherDb ? sqlite3_extended_errcode(backup->_otherDb)
+                             : backup->status;
         sqlite3_close(backup->_otherDb);
         backup->_otherDb = NULL;
         backup->_destDb = NULL;
@@ -265,6 +270,7 @@ void Backup::Work_Step(napi_env e, void* data) {
         backup->remaining = sqlite3_backup_remaining(backup->_handle);
         backup->pageCount = sqlite3_backup_pagecount(backup->_handle);
     }
+    backup->statusExtended = backup->status;
     if (backup->status != SQLITE_OK) {
         // Text of message is a little awkward to get, since the error is not associated
         // with a db connection.

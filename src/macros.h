@@ -99,7 +99,7 @@ inline bool OtherIsInt(Napi::Number source) {
     Napi::PropertyDescriptor::Value(#name, Napi::String::New(env, constant),   \
         static_cast<napi_property_attributes>(napi_enumerable | napi_configurable)),
 
-#define EXCEPTION(msg, errno, name)                                            \
+#define EXCEPTION(msg, errno, errnoExtended, name)                             \
     Napi::Value name = Napi::Error::New(env,                                   \
         StringConcat(                                                          \
             StringConcat(                                                      \
@@ -111,6 +111,8 @@ inline bool OtherIsInt(Napi::Number source) {
     ).Value();                                                                 \
     Napi::Object name ##_obj = name.As<Napi::Object>();                        \
     (name ##_obj).Set( Napi::String::New(env, "errno"), Napi::Number::New(env, errno)); \
+    (name ##_obj).Set( Napi::String::New(env, "errnoExtended"),                \
+        Napi::Number::New(env, errnoExtended));                                \
     (name ##_obj).Set( Napi::String::New(env, "code"),                         \
         Napi::String::New(env, sqlite_code_string(errno)));
 
@@ -169,6 +171,7 @@ inline bool OtherIsInt(Napi::Number source) {
 #define STATEMENT_MUTEX(name) \
     if (!stmt->db->_handle) { \
         stmt->status = SQLITE_MISUSE; \
+        stmt->statusExtended = SQLITE_MISUSE; \
         stmt->message = "Database handle is closed"; \
         return; \
     } \

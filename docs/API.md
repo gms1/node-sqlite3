@@ -15,6 +15,7 @@ This document describes the API for `@homeofthings/sqlite3`, a Node.js binding f
   - [SqliteDatabase Class](#sqlitedatabase-class-promise)
   - [SqliteStatement Class](#sqlitestatement-class-promise)
   - [SqliteBackup Class](#sqlitebackup-class-promise)
+- [Errors](#errors)
 - [Constants](#constants)
 - [Events](#events)
 
@@ -845,6 +846,30 @@ backup.finish(); // Synchronous
 
 ---
 
+## Errors
+
+Errors passed to callbacks, emitted via the `'error'` event, or used to reject promises are `Error` instances with additional properties:
+
+```javascript
+db.get('SELECT * FROM missing', (err) => {
+    if (err) {
+        console.log(err.message);       // "SQLITE_ERROR: no such table: missing"
+        console.log(err.code);          // "SQLITE_ERROR"
+        console.log(err.errno);         // 1 (sqlite3.ERROR)
+        console.log(err.errnoExtended); // 1
+    }
+});
+```
+
+- `errno` — primary numeric SQLite result code, compare against the exported constants, e.g. `err.errno === sqlite3.BUSY`
+- `errnoExtended` — extended numeric SQLite result code, e.g. `2067` (`SQLITE_CONSTRAINT_UNIQUE`) for a UNIQUE constraint violation while `errno` is `19` (`sqlite3.CONSTRAINT`). Equals `errno` when SQLite has no extended variant for the error.
+- `code` — string name of the primary SQLite result code, e.g. `'SQLITE_ERROR'` or `'SQLITE_INTERRUPT'`
+- `message` — `"<code>: <SQLite error message>"`
+
+`errno` and `code` report the primary result code (see [Constants](#constants)); only primary constants are exported, so extended result codes are compared as plain numbers. Errors raised by the JavaScript layer itself or by the native layer for an already closed database, finalized statement or finished backup carry `errno`, `errnoExtended` and `code` set to `sqlite3.MISUSE` (`21`) and `'SQLITE_MISUSE'`.
+
+---
+
 ## Constants
 
 The following constants are available on the exported module:
@@ -880,8 +905,11 @@ sqlite3.TOOBIG;          // 18
 sqlite3.CONSTRAINT;      // 19
 sqlite3.MISMATCH;        // 20
 sqlite3.MISUSE;          // 21
+sqlite3.NOLFS;           // 22
+sqlite3.AUTH;            // 23
+sqlite3.FORMAT;          // 24
 sqlite3.RANGE;           // 25
-sqlite3.FORMAT;          // 26
+sqlite3.NOTADB;          // 26
 ```
 
 ---

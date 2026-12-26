@@ -73,7 +73,7 @@ template <class T> void Statement::Error(T* baton) {
 
     // Fail hard on logic errors.
     assert(stmt->status != 0);
-    EXCEPTION(Napi::String::New(env, stmt->message.c_str()), stmt->status, exception);
+    EXCEPTION(Napi::String::New(env, stmt->message.c_str()), stmt->status, stmt->statusExtended, exception);
 
     Napi::Function cb = baton->callback.Value();
 
@@ -146,6 +146,7 @@ void Statement::Work_Prepare(napi_env e, void* data) {
 
     if (stmt->status != SQLITE_OK) {
         stmt->message = std::string(sqlite3_errmsg(baton->db->_handle));
+        stmt->statusExtended = sqlite3_extended_errcode(baton->db->_handle);
         stmt->_handle = NULL;
     }
 
@@ -322,6 +323,7 @@ bool Statement::Bind(const Parameters & parameters) {
 
             if (status != SQLITE_OK) {
                 message = std::string(sqlite3_errmsg(db->_handle));
+                statusExtended = sqlite3_extended_errcode(db->_handle);
                 return false;
             }
         }
@@ -412,6 +414,7 @@ void Statement::Work_Get(napi_env e, void* data) {
 
             if (!(stmt->status == SQLITE_ROW || stmt->status == SQLITE_DONE)) {
                 stmt->message = std::string(sqlite3_errmsg(stmt->db->_handle));
+                stmt->statusExtended = sqlite3_extended_errcode(stmt->db->_handle);
             }
         }
 
@@ -488,6 +491,7 @@ void Statement::Work_Run(napi_env e, void* data) {
 
         if (!(stmt->status == SQLITE_ROW || stmt->status == SQLITE_DONE)) {
             stmt->message = std::string(sqlite3_errmsg(stmt->db->_handle));
+            stmt->statusExtended = sqlite3_extended_errcode(stmt->db->_handle);
         }
         else {
             baton->inserted_id = sqlite3_last_insert_rowid(stmt->db->_handle);
@@ -562,6 +566,7 @@ void Statement::Work_All(napi_env e, void* data) {
 
         if (stmt->status != SQLITE_DONE) {
             stmt->message = std::string(sqlite3_errmsg(stmt->db->_handle));
+            stmt->statusExtended = sqlite3_extended_errcode(stmt->db->_handle);
         }
     }
 
@@ -671,6 +676,7 @@ void Statement::Work_Each(napi_env e, void* data) {
             else {
                 if (stmt->status != SQLITE_DONE) {
                     stmt->message = std::string(sqlite3_errmsg(stmt->db->_handle));
+                    stmt->statusExtended = sqlite3_extended_errcode(stmt->db->_handle);
                 }
                 sqlite3_mutex_leave(mtx);
                 break;
@@ -768,6 +774,7 @@ void Statement::Work_Reset(napi_env e, void* data) {
 
     sqlite3_reset(stmt->_handle);
     stmt->status = SQLITE_OK;
+    stmt->statusExtended = SQLITE_OK;
 }
 
 void Statement::Work_AfterReset(napi_env e, napi_status status, void* data) {
@@ -901,7 +908,7 @@ void Statement::CleanQueue() {
     if (prepared && !queue.empty()) {
         // This statement has already been prepared and is now finalized.
         // Fire error for all remaining items in the queue.
-        EXCEPTION(Napi::String::New(env, "Statement is already finalized"), SQLITE_MISUSE, exception);
+        EXCEPTION(Napi::String::New(env, "Statement is already finalized"), SQLITE_MISUSE, SQLITE_MISUSE, exception);
         Napi::Value argv[] = { exception };
         bool called = false;
 

@@ -381,6 +381,22 @@ describe('SqliteDatabase', () => {
             assert.throws(() => unopened.parallelize(), /database connection not open/);
         });
 
+        it('should set errno and code on errors for an unopened database', async () => {
+            const unopened = new SqliteDatabase();
+            await assert.rejects(async () => unopened.run('SELECT 1'), (err) => {
+                assert.strictEqual(err.code, 'SQLITE_MISUSE');
+                assert.strictEqual(err.errno, sqlite3.MISUSE);
+                assert.strictEqual(err.errnoExtended, sqlite3.MISUSE);
+                return true;
+            });
+            assert.throws(() => unopened.interrupt(), (err) => {
+                assert.strictEqual(err.code, 'SQLITE_MISUSE');
+                assert.strictEqual(err.errno, sqlite3.MISUSE);
+                assert.strictEqual(err.errnoExtended, sqlite3.MISUSE);
+                return true;
+            });
+        });
+
         it('should handle close errors', async () => {
             const db = await SqliteDatabase.open(':memory:');
             await db.close();
@@ -661,7 +677,13 @@ describe('SqliteStatement', () => {
             await db.exec('CREATE TABLE unique_test (id INTEGER PRIMARY KEY, value TEXT UNIQUE)');
             await db.run("INSERT INTO unique_test (value) VALUES ('hello')");
             const stmt = await db.prepare('INSERT INTO unique_test (value) VALUES (?)');
-            await assert.rejects(async () => stmt.run('hello'), /UNIQUE/);
+            await assert.rejects(async () => stmt.run('hello'), (err) => {
+                assert.match(err.message, /UNIQUE/);
+                assert.strictEqual(err.code, 'SQLITE_CONSTRAINT');
+                assert.strictEqual(err.errno, sqlite3.CONSTRAINT);
+                assert.strictEqual(err.errnoExtended, 2067);
+                return true;
+            });
             await stmt.finalize();
         });
     });

@@ -46,7 +46,7 @@ void Database::Process() {
     Napi::HandleScope scope(env);
 
     if (!open && locked && !queue.empty()) {
-        EXCEPTION(Napi::String::New(env, "Database handle is closed"), SQLITE_MISUSE, exception);
+        EXCEPTION(Napi::String::New(env, "Database handle is closed"), SQLITE_MISUSE, SQLITE_MISUSE, exception);
         Napi::Value argv[] = { exception };
         bool called = false;
 
@@ -105,7 +105,7 @@ void Database::Schedule(Work_Callback callback, Baton* baton, bool exclusive) {
     Napi::HandleScope scope(env);
 
     if (!open && locked) {
-        EXCEPTION(Napi::String::New(env, "Database is closed"), SQLITE_MISUSE, exception);
+        EXCEPTION(Napi::String::New(env, "Database is closed"), SQLITE_MISUSE, SQLITE_MISUSE, exception);
         Napi::Function cb = baton->callback.Value();
         // We don't call the actual callback, so we have to make sure that
         // the baton gets destroyed.
@@ -180,6 +180,7 @@ void Database::Work_Open(napi_env e, void* data) {
 
     if (baton->status != SQLITE_OK) {
         baton->message = std::string(sqlite3_errmsg(db->_handle));
+        baton->statusExtended = db->_handle ? sqlite3_extended_errcode(db->_handle) : baton->status;
         sqlite3_close(db->_handle);
         db->_handle = NULL;
     }
@@ -199,7 +200,7 @@ void Database::Work_AfterOpen(napi_env e, napi_status status, void* data) {
 
     Napi::Value argv[1];
     if (baton->status != SQLITE_OK) {
-        EXCEPTION(Napi::String::New(env, baton->message.c_str()), baton->status, exception);
+        EXCEPTION(Napi::String::New(env, baton->message.c_str()), baton->status, baton->statusExtended, exception);
         argv[0] = exception;
     }
     else {
@@ -263,6 +264,7 @@ void Database::Work_Close(napi_env e, void* data) {
 
     if (baton->status != SQLITE_OK) {
         baton->message = std::string(sqlite3_errmsg(db->_handle));
+        baton->statusExtended = sqlite3_extended_errcode(db->_handle);
     }
     else {
         db->_handle = NULL;
@@ -282,7 +284,7 @@ void Database::Work_AfterClose(napi_env e, napi_status status, void* data) {
 
     Napi::Value argv[1];
     if (baton->status != SQLITE_OK) {
-        EXCEPTION(Napi::String::New(env, baton->message.c_str()), baton->status, exception);
+        EXCEPTION(Napi::String::New(env, baton->message.c_str()), baton->status, baton->statusExtended, exception);
         argv[0] = exception;
     }
     else {
@@ -603,9 +605,12 @@ void Database::Work_Exec(napi_env e, void* data) {
         &message
     );
 
-    if (baton->status != SQLITE_OK && message != NULL) {
-        baton->message = std::string(message);
-        sqlite3_free(message);
+    if (baton->status != SQLITE_OK) {
+        baton->statusExtended = sqlite3_extended_errcode(baton->db->_handle);
+        if (message != NULL) {
+            baton->message = std::string(message);
+            sqlite3_free(message);
+        }
     }
 }
 
@@ -621,7 +626,7 @@ void Database::Work_AfterExec(napi_env e, napi_status status, void* data) {
     Napi::Function cb = baton->callback.Value();
 
     if (baton->status != SQLITE_OK) {
-        EXCEPTION(Napi::String::New(env, baton->message.c_str()), baton->status, exception);
+        EXCEPTION(Napi::String::New(env, baton->message.c_str()), baton->status, baton->statusExtended, exception);
 
         if (IS_FUNCTION(cb)) {
             Napi::Value argv[] = { exception };
@@ -711,9 +716,12 @@ void Database::Work_LoadExtension(napi_env e, void* data) {
 
     sqlite3_enable_load_extension(baton->db->_handle, 0);
 
-    if (baton->status != SQLITE_OK && message != NULL) {
-        baton->message = std::string(message);
-        sqlite3_free(message);
+    if (baton->status != SQLITE_OK) {
+        baton->statusExtended = sqlite3_extended_errcode(baton->db->_handle);
+        if (message != NULL) {
+            baton->message = std::string(message);
+            sqlite3_free(message);
+        }
     }
 }
 
@@ -729,7 +737,7 @@ void Database::Work_AfterLoadExtension(napi_env e, napi_status status, void* dat
     Napi::Function cb = baton->callback.Value();
 
     if (baton->status != SQLITE_OK) {
-        EXCEPTION(Napi::String::New(env, baton->message.c_str()), baton->status, exception);
+        EXCEPTION(Napi::String::New(env, baton->message.c_str()), baton->status, baton->statusExtended, exception);
 
         if (IS_FUNCTION(cb)) {
             Napi::Value argv[] = { exception };

@@ -233,6 +233,7 @@ protected:
 
     sqlite3_stmt* _handle = NULL;
     int status = SQLITE_OK;
+    int statusExtended = SQLITE_OK;
     bool prepared = false;
     bool locked = true;
     bool finalized = false;

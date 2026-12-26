@@ -197,7 +197,8 @@ protected:
     int pageCount = -1;
     bool finished = false;
 
-    int status;
+    int status = SQLITE_OK;
+    int statusExtended = SQLITE_OK;
     std::string message;
     std::queue<std::unique_ptr<Call>> queue;
 

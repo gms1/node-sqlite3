@@ -144,6 +144,7 @@ describe('open/close', function() {
             db.close(function(err) {
                 assert.ok(err, 'No error object received on second close');
                 assert.ok(err.errno === sqlite3.MISUSE);
+                assert.ok(err.errnoExtended === sqlite3.MISUSE);
                 done();
             });
         });

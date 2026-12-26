@@ -438,7 +438,13 @@ describe('SqliteBackup (unit/mocked)', () => {
             const backup = new SqliteBackup({});
             backup._backup = null;
 
-            await assert.rejects(async () => backup.step(-1), /backup handle not open/);
+            await assert.rejects(async () => backup.step(-1), (err) => {
+                assert.match(err.message, /backup handle not open/);
+                assert.strictEqual(err.code, 'SQLITE_MISUSE');
+                assert.strictEqual(err.errno, 21);
+                assert.strictEqual(err.errnoExtended, 21);
+                return true;
+            });
         });
     });
 
