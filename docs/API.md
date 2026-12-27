@@ -1003,9 +1003,15 @@ When a JS `number` type (an IEEE 754 double) is bound as a statement parameter, 
 
 `INTEGER` and `NUMERIC` affinity store a number as `integer` when it has no fractional part and fits in a signed 64-bit integer; a fractional value or one outside that range is stored as `real`. `REAL` affinity stores every number as `real`.
 
-On read, SQLite `INTEGER` values are fetched as 64-bit integers and `REAL` values as doubles. Both are then returned as JS `number`. `INTEGER` values outside the JS safe integer range (`2^53 - 1`) are returned with precision loss and no error is thrown.
+On read, SQLite `INTEGER` values are fetched as 64-bit integers and converted to JS numbers, and `REAL` values are fetched as doubles. Both are plain JS numbers and are not distinguishable in JavaScript. If an integer exceeds the precision of a JS number (2^53), it is returned with loss and no error is thrown:
 
-The `run()` result reports the connection's last inserted rowid as `lastID` (a JS number, lossy above `2^53 - 1`) and the number of rows modified as `changes` (a 32-bit integer from `sqlite3_changes()`).
+```javascript
+// value stored in the database: 9223372036854775807
+const row = await db.get('SELECT v FROM t');
+row.v; // 9223372036854776000
+```
+
+`typeof(v)` in SQL still reports `integer` for the stored 64-bit integer, regardless of the JS precision loss.
 
 ---
 
