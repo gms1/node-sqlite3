@@ -155,3 +155,104 @@ Error: async hook stack has become corrupted (actual: 71600, expected: 71600)
 
 **Next steps**: Try HandleScope fix (add `Napi::HandleScope` in `CREATE_WORK`), reorder CI to capture debug output, and if needed use `--no-force-async-hooks-checks` workaround.
 
+---
+
+## Statement.each row-callback throw hangs/swallows exception — FIXED
+
+**Status**: Fixed in `src/statement.cc`, `src/statement.h`, and `src/async.h`.
+
+### Symptom
+
+A throw from the `Statement.each` row callback (before the final row) was silently swallowed and the process hung forever without firing `completed` or exiting. Throwing on the last row surfaced normally.
+
+### Root cause
+
+`Statement::AsyncEach` invoked the row `item` callback in a loop via `TRY_CATCH_CALL`, which does `if (res.IsEmpty()) return;` when a JS exception is pending. That early return left `AsyncEach` with a pending exception and skipped `uv_close`; subsequent N-API calls in the same/after loop cleared or consumed the pending exception, so it was lost and the handle never closed.
+
+### Fix
+
+- `Async` (`src/statement.h:163-208`) creates a real `napi_async_context` via `napi_async_init` (`sqlite3.Statement.Each`) and destroys it in its destructor; tracks `failed`.
+- `AsyncEach` (`src/statement.cc:756-824`) opens an `AsyncCallbackScopeGuard` callback scope around user callbacks, calls them with `napi_call_function`, and on failure clears the pending exception and rethrows via `napi_fatal_exception` (`ReportCallbackException`, `src/statement.cc:700-718`), with a synthetic `Error` fallback when no exception is pending; latches `failed`, drains remaining rows, skips `completed`, always closes the scope and calls `uv_close`.
+- `AsyncCallbackScopeGuard::EnsureOpened` (`src/statement.cc:726-742`) refuses a null `async_context` instead of passing it to `napi_open_callback_scope`.
+- `Async<Item, Parent>::listener` (`src/async.h:31-58`) opens a handle scope only when the batch is non-empty, reports a pending callback exception via `napi_fatal_exception`, and drains the remaining rows.
+- `Work_AfterEach` still runs `STATEMENT_END()`, so the statement lock is released (verified with a subsequent `stmt.get()`).
+
+### Verification
+
+- Regression scenario `test/uncatchable-scenarios/stmt-each-throws.js` (row 2 of 3 throws) and its case in `test/uncatchable-exceptions.test.js`: exits 1, no signal/hang, stderr contains the thrown message.
+- `test/async_calls.test.js`: `sqlite3.Statement.Each` async_hooks init/destroy pairs balanced.
+- `trace`, `profile`, and `change` handler throws: each exits 1 with the original error, no abort or hang.
+- `Async::listener` early-returns on an empty batch, preserving `finish()`/destructor behavior.
+- Focused tests: `uncatchable-exceptions`, `async_calls`, `each`, `trace`, `profile`, `update_hook`, `async_hooks_stress` — 19 passing.
+
+### Related hazards found while verifying (fixed)
+
+1. **Null `async_context` in `AsyncCallbackScopeGuard`** (`src/statement.cc:720-752`): if `napi_async_init` or resource creation fails, `async_context` stays `nullptr`; passing a null context to `napi_open_callback_scope` segfaults on Node v26.15.1 (exit 139). `EnsureOpened` now returns `false` for a null context, which triggers `ReportCallbackException` and the failed path.
+2. **Throw in `trace`/`profile`/`change` handler** (`Async<Item, Parent>::listener`, `src/async.h:31-58`): previously the loop had no exception handling, so multiple queued events in a batch left a pending exception that caused `FATAL ERROR: Error::New napi_get_last_error_info` / SIGABRT (exit 134) on the next event. The listener now clears and re-raises a pending exception via `napi_fatal_exception` once per batch and deletes the remaining queued rows. Both events do fire (the earlier "did not fire" observation was caused by SQLite legacy `sqlite3_trace`/`sqlite3_profile` cancelling each other when registered together).
+
+---
+
+## Throwing completion callback wedges the connection/queue — OPEN
+
+**Status**: Open (not fixed).
+
+### Symptom
+
+A throw from an asynchronous completion callback (e.g. `db.open`, `db.close`, `db.exec`, `db.loadExtension`, `db.wait`, `Statement.prepare/bind/get/run/all/reset`, `Backup.step/finish`, `Statement.finalize`) skips the trailing native bookkeeping of the operation. Operations queued behind it never run and the process hangs forever (no callback fires, no exit).
+
+Reproduced wedge scenarios:
+
+- `db.exec` completion callback throws with a `db.get` queued behind it → the queued query never runs.
+- `db.open` callback throws with a query queued → hang.
+- `stmt.get` callback throws with `db.close()` queued → close never completes.
+- `db.close` callback throws → hang.
+- `db.loadExtension` callback throws with a query queued → hang.
+- `Statement.get` callback throws on one statement with a second `stmt.get` queued on the same statement → hang.
+- `backup.step` callback throws with another `backup.step` queued → hang.
+- `db.serialize` / `db.parallelize` callback throws → this one is JS-catchable (called synchronously from the method), but skips restoring `db->serialize = before` (stuck `true`) and skips `db->Process()`.
+
+### Expected behaviour
+
+The throw should be delivered as an uncatchable exception (Node `uncaughtException`, same as any normal JS throw from an async callback), but the native cleanup must still run so the database, statement, or backup is not wedged. Queued operations behind the throwing callback must still settle (complete or fail normally), and locks/pending counters/state must be restored.
+
+### Root cause
+
+`TRY_CATCH_CALL` (`src/macros.h:128-135`) does an early return when the callback call leaves a pending JS exception:
+
+```c
+Napi::Value res = (callback).Call(Napi::Value(context), args);
+if (res.IsEmpty()) return __VA_ARGS__;
+```
+
+With exceptions disabled, a JS throw yields an empty result and returns from the enclosing C++ function before the trailing cleanup runs, skipping `db->Process()`, `STATEMENT_END()`, and `BACKUP_END()`.
+
+### Affected call sites
+
+- `src/database.cc`:
+  - `Database::Process()` line 60 (closed-DB callback loop; early return also leaves remaining queue entries unprocessed)
+  - `Database::Schedule()` line 115 (closed-DB callback; baton already deleted)
+  - `Work_AfterOpen()` line 214 (skips `'open'` emit and `db->Process()`)
+  - `Work_AfterClose()` line 301 (skips `'close'` emit and `db->Process()`)
+  - `Serialize()` line 324 / `Parallelize()` line 342 (skip `db->serialize` restore and `db->Process()`)
+  - `Work_AfterExec()` lines 633 and 642 (skip `db->Process()`)
+  - `Work_Wait()` line 674 (skip `baton->db->Process()`)
+  - `Work_AfterLoadExtension()` lines 744 and 753 (skip `db->Process()`)
+- `src/statement.cc`:
+  - `Statement::Error()` line 82
+  - `Work_AfterPrepare()` line 172 (skips `STATEMENT_END()`)
+  - `Work_AfterBind()` line 377 (skips `STATEMENT_END()`)
+  - `Work_AfterGet()` lines 447 and 451 (skip `STATEMENT_END()`)
+  - `Work_AfterRun()` line 523 (skips `STATEMENT_END()`)
+  - `Work_AfterAll()` lines 600 and 608 (skip `STATEMENT_END()`)
+  - `Work_AfterReset()` line 875 (skips `STATEMENT_END()`)
+  - `Finalize_()` line 973
+  - `CleanQueue()` line 1009 (early return leaves remaining queue entries unprocessed)
+- `src/backup.cc`:
+  - `Backup::Error()` line 70
+  - `CleanQueue()` line 100 (early return leaves remaining queue entries unprocessed)
+  - `Work_AfterInitialize()` line 243 (skips `BACKUP_END()`)
+  - `Work_AfterStep()` line 312 (skips `BACKUP_END()`)
+  - `Work_AfterFinish()` line 351 (skips `BACKUP_END()`)
+
+`Work_AfterEach` already still reaches `STATEMENT_END()` because its exception path is handled inside `Statement::AsyncEach`.
+

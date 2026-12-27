@@ -242,35 +242,34 @@ template <class T> T* Statement::Bind(const Napi::CallbackInfo& info, int start,
             for (int i = 0, pos = 1; i < length; i++, pos++) {
                 baton->parameters.emplace_back(BindParameter((array).Get(i), i + 1));
             }
-        }
-        else if (!info[start].IsObject() || OtherInstanceOf(info[start].As<Object>(), "RegExp") 
-                || OtherInstanceOf(info[start].As<Object>(), "Date") || info[start].IsBuffer()) {
-            // Parameters directly in array.
-            // Note: bind parameters start with 1.
-            for (int i = start, pos = 1; i < last; i++, pos++) {
-                baton->parameters.emplace_back(BindParameter(info[i], pos));
-            }
-        }
-        else if (info[start].IsObject()) {
-            auto object = info[start].As<Napi::Object>();
-            auto array = object.GetPropertyNames();
-            int length = array.Length();
-            for (int i = 0; i < length; i++) {
-                Napi::Value name = (array).Get(i);
-                Napi::Number num = name.ToNumber();
+        } else if (!info[start].IsObject() ||
+                   OtherInstanceOf(info[start].As<Object>(), "RegExp") ||
+                   OtherInstanceOf(info[start].As<Object>(), "Date") ||
+                   info[start].IsBuffer()) {
+          // Parameters directly in array.
+          // Note: bind parameters start with 1.
+          for (int i = start, pos = 1; i < last; i++, pos++) {
+            baton->parameters.emplace_back(BindParameter(info[i], pos));
+          }
+        } else if (info[start].IsObject()) {
+          auto object = info[start].As<Napi::Object>();
+          auto array = object.GetPropertyNames();
+          int length = array.Length();
+          for (int i = 0; i < length; i++) {
+            Napi::Value name = (array).Get(i);
+            Napi::Number num = name.ToNumber();
 
-                if (num.Int32Value() == num.DoubleValue()) {
-                    baton->parameters.emplace_back(
-                        BindParameter((object).Get(name), num.Int32Value()));
-                }
-                else {
-                    baton->parameters.emplace_back(BindParameter((object).Get(name),
-                        name.As<Napi::String>().Utf8Value().c_str()));
-                }
+            if (num.Int32Value() == num.DoubleValue()) {
+              baton->parameters.emplace_back(
+                  BindParameter((object).Get(name), num.Int32Value()));
+            } else {
+              baton->parameters.emplace_back(
+                  BindParameter((object).Get(name),
+                                name.As<Napi::String>().Utf8Value().c_str()));
             }
-        }
-        else {
-            return NULL;
+          }
+        } else {
+          return NULL;
         }
     }
 
@@ -695,11 +694,74 @@ void Statement::CloseCallback(uv_handle_t* handle) {
     delete async;
 }
 
+namespace {
+
+void ReportCallbackException(Napi::Env env) {
+  napi_value exception = nullptr;
+  bool pending = false;
+  if (napi_is_exception_pending(env, &pending) == napi_ok && pending) {
+    if (napi_get_and_clear_last_exception(env, &exception) != napi_ok) {
+      exception = nullptr;
+    }
+  }
+  if (exception == nullptr) {
+    napi_value message = nullptr;
+    if (napi_create_string_utf8(env, "sqlite3: each callback failed",
+                                NAPI_AUTO_LENGTH, &message) == napi_ok) {
+      if (napi_create_error(env, nullptr, message, &exception) != napi_ok) {
+        exception = nullptr;
+      }
+    }
+  }
+  if (exception != nullptr) {
+    napi_fatal_exception(env, exception);
+  }
+}
+
+struct AsyncCallbackScopeGuard {
+  Napi::Env env;
+  napi_callback_scope scope = nullptr;
+
+  explicit AsyncCallbackScopeGuard(Napi::Env env_) : env(env_) {}
+
+  bool EnsureOpened(napi_async_context context) {
+    if (scope != nullptr) {
+      return true;
+    }
+    if (context == nullptr) {
+      return false;
+    }
+    napi_value resource = nullptr;
+    if (napi_create_object(env, &resource) != napi_ok) {
+      return false;
+    }
+    if (napi_open_callback_scope(env, resource, context, &scope) != napi_ok) {
+      scope = nullptr;
+      return false;
+    }
+    return true;
+  }
+
+  void Close() {
+    if (scope != nullptr) {
+      napi_close_callback_scope(env, scope);
+      scope = nullptr;
+    }
+  }
+
+  ~AsyncCallbackScopeGuard() { Close(); }
+};
+
+} // namespace
+
 void Statement::AsyncEach(uv_async_t* handle) {
     auto* async = static_cast<Async*>(handle->data);
 
     auto env = async->stmt->Env();
     Napi::HandleScope scope(env);
+    AsyncCallbackScopeGuard callback_scope(env);
+
+    napi_value receiver = async->stmt->Value();
 
     while (true) {
         // Get the contents out of the data cache for us to process in the JS callback.
@@ -712,30 +774,54 @@ void Statement::AsyncEach(uv_async_t* handle) {
             break;
         }
 
+        if (async->failed) {
+          continue;
+        }
+
         Napi::Function cb = async->item_cb.Value();
         if (IS_FUNCTION(cb)) {
-            Napi::Value argv[2];
-            argv[0] = env.Null();
+          napi_value fn = cb;
+          napi_value argv[2];
+          argv[0] = env.Null();
 
-            for(auto& row : rows) {
-                argv[1] = RowToJS(env,row.get());
-                async->retrieved++;
-                TRY_CATCH_CALL(async->stmt->Value(), cb, 2, argv);
+          for (auto &row : rows) {
+            argv[1] = RowToJS(env, row.get());
+            async->retrieved++;
+            if (!callback_scope.EnsureOpened(async->async_context)) {
+              ReportCallbackException(env);
+              async->failed = true;
+              break;
             }
+            napi_value result;
+            if (napi_call_function(env, receiver, fn, 2, argv, &result) !=
+                napi_ok) {
+              ReportCallbackException(env);
+              async->failed = true;
+              break;
+            }
+          }
         }
     }
 
     Napi::Function cb = async->completed_cb.Value();
     if (async->completed) {
-        if (!cb.IsEmpty() &&
-                cb.IsFunction()) {
-            Napi::Value argv[] = {
-                env.Null(),
-                Napi::Number::New(env, async->retrieved)
-            };
-            TRY_CATCH_CALL(async->stmt->Value(), cb, 2, argv);
+      if (!async->failed && !cb.IsEmpty() && cb.IsFunction()) {
+        if (callback_scope.EnsureOpened(async->async_context)) {
+          napi_value argv[] = {env.Null(),
+                               Napi::Number::New(env, async->retrieved)};
+          napi_value result;
+          if (napi_call_function(env, receiver, cb, 2, argv, &result) !=
+              napi_ok) {
+            ReportCallbackException(env);
+            async->failed = true;
+          }
+        } else {
+          ReportCallbackException(env);
+          async->failed = true;
         }
-        uv_close(reinterpret_cast<uv_handle_t*>(handle), CloseCallback);
+      }
+      callback_scope.Close();
+      uv_close(reinterpret_cast<uv_handle_t *>(handle), CloseCallback);
     }
 }
 
@@ -811,12 +897,15 @@ Napi::Value Statement::RowToJS(Napi::Env env, Row* row) {
                 value = Napi::Number::New(env, (static_cast<Values::Float*>(field.get()))->value);
             } break;
             case SQLITE_TEXT: {
-                value = Napi::String::New(env, (static_cast<Values::Text*>(field.get()))->value.c_str(), 
-                                               (static_cast<Values::Text*>(field.get()))->value.size());
+              value = Napi::String::New(
+                  env,
+                  (static_cast<Values::Text *>(field.get()))->value.c_str(),
+                  (static_cast<Values::Text *>(field.get()))->value.size());
             } break;
             case SQLITE_BLOB: {
-                value = Napi::Buffer<char>::Copy(env, (static_cast<Values::Blob*>(field.get()))->value, 
-                                                      (static_cast<Values::Blob*>(field.get()))->length);
+              value = Napi::Buffer<char>::Copy(
+                  env, (static_cast<Values::Blob *>(field.get()))->value,
+                  (static_cast<Values::Blob *>(field.get()))->length);
             } break;
             case SQLITE_NULL: {
                 value = env.Null();

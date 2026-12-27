@@ -60,4 +60,15 @@ describe('Uncatchable native addon exceptions', function() {
         assert.ok(result.stderr.includes('intentional throw from async callback'),
             `Expected error message in stderr, got: ${result.stderr}`);
     });
+
+    it('JS row callback throw inside Statement.each surfaces and exits', async function () {
+        const script = path.join(__dirname, 'uncatchable-scenarios', 'stmt-each-throws.js');
+        const result = await runChild(script);
+
+        // Process should exit with code 1 (uncaught JS exception), not hang or SIGABRT
+        assert.strictEqual(result.signal, null, 'Process should not be killed by signal');
+        assert.strictEqual(result.exitCode, 1, 'Process should exit with code 1 (uncaught exception)');
+        assert.ok(result.stderr.includes('intentional throw from each callback'),
+            `Expected error message in stderr, got: ${result.stderr}`);
+    });
 });

@@ -167,23 +167,42 @@ public:
         NODE_SQLITE3_MUTEX_t;
         bool completed;
         int retrieved;
+        bool failed;
 
         // Store the callbacks here because we don't have
         // access to the baton in the async callback.
         Napi::FunctionReference item_cb;
         Napi::FunctionReference completed_cb;
+        napi_async_context async_context;
 
-        Async(Statement* st, uv_async_cb async_cb) :
-                stmt(st), completed(false), retrieved(0) {
-            watcher.data = this;
-            NODE_SQLITE3_MUTEX_INIT
-            stmt->Ref();
-            uv_loop_t *loop;
-            napi_get_uv_event_loop(stmt->Env(), &loop);
-            uv_async_init(loop, &watcher, async_cb);
+        Async(Statement *st, uv_async_cb async_cb)
+            : stmt(st), completed(false), retrieved(0), failed(false),
+              async_context(nullptr) {
+          watcher.data = this;
+          NODE_SQLITE3_MUTEX_INIT
+          stmt->Ref();
+          auto env = stmt->Env();
+          napi_value resource_name = nullptr;
+          napi_value resource = nullptr;
+          if (napi_create_string_utf8(env, "sqlite3.Statement.Each",
+                                      NAPI_AUTO_LENGTH,
+                                      &resource_name) == napi_ok &&
+              napi_create_object(env, &resource) == napi_ok) {
+            if (napi_async_init(env, resource, resource_name, &async_context) !=
+                napi_ok) {
+              async_context = nullptr;
+            }
+          }
+          uv_loop_t *loop;
+          napi_get_uv_event_loop(env, &loop);
+          uv_async_init(loop, &watcher, async_cb);
         }
 
         ~Async() {
+          if (async_context != nullptr) {
+            napi_async_destroy(stmt->Env(), async_context);
+            async_context = nullptr;
+          }
             stmt->Unref();
             item_cb.Reset();
             completed_cb.Reset();

@@ -107,6 +107,8 @@ import { SqliteDatabase } from '@homeofthings/sqlite3/promise';
 
 The traditional callback-based API is compatible with the original `node-sqlite3` API.
 
+> **Warning:** Do not throw out of an asynchronous callback (completion callbacks, row callbacks, event handlers). Such callbacks run later from the native event loop, outside any `try`/`catch` wrapping the API call, so a throw escaping the callback becomes an uncatchable exception (Node.js `uncaughtException`) and may leave the database, statement, or backup wedged. Handle errors inside the callback body itself (for example with its own `try`/`catch`) instead of letting them escape.
+
 ### Database Class (Callback)
 
 #### Constructor

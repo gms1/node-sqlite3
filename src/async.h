@@ -34,8 +34,29 @@ public:
         NODE_SQLITE3_MUTEX_LOCK(&async->mutex)
         rows.swap(async->data);
         NODE_SQLITE3_MUTEX_UNLOCK(&async->mutex)
-        for(auto row : rows)
-            async->callback(async->parent, row);
+        if (rows.empty()) {
+          return;
+        }
+        auto env = async->parent->Env();
+        Napi::HandleScope scope(env);
+        bool failed = false;
+        for (auto row : rows) {
+          if (failed) {
+            // Item is a raw owned pointer; the callback normally adopts it
+            // into a unique_ptr, so the drain path must delete it.
+            delete row;
+            continue;
+          }
+          async->callback(async->parent, row);
+          bool pending = false;
+          if (napi_is_exception_pending(env, &pending) == napi_ok && pending) {
+            napi_value exception;
+            if (napi_get_and_clear_last_exception(env, &exception) == napi_ok) {
+              napi_fatal_exception(env, exception);
+            }
+            failed = true;
+          }
+        }
     }
 
     static void close(uv_handle_t* handle) {
