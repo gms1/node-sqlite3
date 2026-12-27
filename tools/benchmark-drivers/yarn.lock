@@ -2,10 +2,10 @@
 # yarn lockfile v1
 
 
-"@homeofthings/sqlite3@^7.0.7":
-  version "7.0.7"
-  resolved "https://registry.yarnpkg.com/@homeofthings/sqlite3/-/sqlite3-7.0.7.tgz#fdd1ae8d1a4c39d5922632d08db74e6d61773494"
-  integrity sha512-hrzGIDU+epvdr2sB86XBPgeetaOgno9Y+4XIt4rsWy3pRpt544JUXvCzY4WT2VIhS/F4TdH6O8m3ven4dRoigA==
+"@homeofthings/sqlite3@^7.0.8":
+  version "7.0.8"
+  resolved "https://registry.yarnpkg.com/@homeofthings/sqlite3/-/sqlite3-7.0.8.tgz#c2cdbb3d539e791664f656a60483285a11c9f898"
+  integrity sha512-Ueza3VqfeKa3H2Yys5ajWS8dlGmfi7pD7QMEi2epsDSnOPvLtJHIm+cry3eusr1BzXVewvbQg0TzDZMk6t+UVA==
   dependencies:
     node-addon-api "^8.9.2"
     node-gyp-build "^4.8.4"
@@ -270,10 +270,10 @@ timers-ext@^0.1.7:
     es5-ext "^0.10.64"
     next-tick "^1.1.0"
 
-tinybench@^6.2.5:
-  version "6.2.5"
-  resolved "https://registry.yarnpkg.com/tinybench/-/tinybench-6.2.5.tgz#b7be4ab85a6a2d82f32ecaeea5e76a3a7cfb1b9c"
-  integrity sha512-b/8GRMdnY4cqkfCLyaFpTGIv1qwfi3oT0mWaepwT++6Z/ZrYehNfZZ2JDKVLKGhNoEkS3IIB1ELtCT0XS5DtOA==
+tinybench@^6.2.6:
+  version "6.2.6"
+  resolved "https://registry.yarnpkg.com/tinybench/-/tinybench-6.2.6.tgz#87dc64d33287978f74965c722f7065adf9b1c43a"
+  integrity sha512-0VTuwLCnhglnPcrN1N4QAE2OIjYP25YJy6/o5YEYG6I9vrJ+z60WX4tLgozOyxo4M5P0XwLO/SnwPfH+mlR/Yg==
 
 tinyglobby@^0.2.12:
   version "0.2.16"
