@@ -514,11 +514,14 @@ void Statement::Work_AfterRun(napi_env e, napi_status status, void* data) {
     else {
         // Fire callbacks.
         Napi::Function cb = baton->callback.Value();
+        (stmt->Value())
+            .Set(Napi::String::New(env, "lastID"),
+                 Napi::Number::New(env, baton->inserted_id));
+        (stmt->Value())
+            .Set(Napi::String::New(env, "changes"),
+                 Napi::Number::New(env, baton->changes));
         if (IS_FUNCTION(cb)) {
-            (stmt->Value()).Set(Napi::String::New(env, "lastID"), Napi::Number::New(env, baton->inserted_id));
-            (stmt->Value()).Set( Napi::String::New(env, "changes"), Napi::Number::New(env, baton->changes));
-
-            Napi::Value argv[] = { env.Null() };
+            Napi::Value argv[] = {env.Null()};
             TRY_CATCH_CALL(stmt->Value(), cb, 1, argv);
         }
     }

@@ -22,6 +22,20 @@ describe('query properties', function() {
         db.wait(done);
     });
 
+    it('should set lastID and changes when run is called without callback', function (done) {
+        db.run("CREATE TABLE bar (id INTEGER PRIMARY KEY, txt TEXT)", function (err) {
+            if (err) throw err;
+            var stmt = db.prepare("INSERT INTO bar (txt) VALUES (?)");
+            stmt.run("demo");
+            db.wait(function (err) {
+                if (err) throw err;
+                assert.equal(stmt.lastID, 1);
+                assert.equal(stmt.changes, 1);
+                stmt.finalize(done);
+            });
+        });
+    });
+
     it('should return the correct changes count', function(done) {
         db.run("UPDATE foo SET id = id + 1 WHERE id % 2 = 0", function(err) {
             if (err) throw err;
