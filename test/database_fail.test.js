@@ -151,3 +151,44 @@ describe('error handling', function() {
         });
     });
 });
+
+describe('callback-less error handling', function () {
+    ['run', 'get', 'all', 'each'].forEach(function (method) {
+        it('should emit Database#error when ' + method + ' is called without callback', function (done) {
+            var db = new sqlite3.Database(':memory:');
+            db.once('error', function (err) {
+                assert.equal(err.message, 'SQLITE_ERROR: no such table: foo');
+                assert.equal(err.errno, sqlite3.ERROR);
+                assert.equal(err.code, 'SQLITE_ERROR');
+                db.close(done);
+            });
+            db[method]('SELECT id, txt FROM foo');
+        });
+    });
+
+    it('should emit Database#error when run without callback violates a constraint', function (done) {
+        var db = new sqlite3.Database(':memory:');
+        db.once('error', function (err) {
+            assert.equal(err.code, 'SQLITE_CONSTRAINT');
+            db.close(done);
+        });
+        db.run('CREATE TABLE foo (id INTEGER PRIMARY KEY)', function (err) {
+            if (err) return done(err);
+            db.run('INSERT INTO foo (id) VALUES (1)', function (err) {
+                if (err) return done(err);
+                db.run('INSERT INTO foo (id) VALUES (1)');
+            });
+        });
+    });
+
+    it('should not emit Database#error when a callback is provided', function (done) {
+        var db = new sqlite3.Database(':memory:');
+        db.on('error', function () {
+            assert.ok(false, 'Event was accidentally triggered');
+        });
+        db.run('SELECT id, txt FROM foo', function (err) {
+            assert.equal(err.message, 'SQLITE_ERROR: no such table: foo');
+            db.close(done);
+        });
+    });
+});
