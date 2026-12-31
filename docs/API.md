@@ -17,6 +17,7 @@ This document describes the API for `@homeofthings/sqlite3`, a Node.js binding f
   - [SqliteBackup Class](#sqlitebackup-class-promise)
 - [Errors](#errors)
 - [Constants](#constants)
+- [Numbers and Type Affinity](#numbers-and-type-affinity)
 - [Events](#events)
 
 ## Installation
@@ -233,6 +234,35 @@ db.each("SELECT * FROM users", (err, row) => {
 });
 ```
 
+#### Database.map
+
+Executes a SQL query and calls a callback with an object keyed by the first selected column.
+
+```javascript
+db.map(sql, [params...], callback);
+```
+
+**Parameters:**
+- `sql` (string): SQL query to execute
+- `params` (any, optional): Parameters to bind to the query
+- `callback` (function): Called with `(err, map)`
+
+**Result shape:**
+- One selected column: `map[firstColumn] = undefined`
+- Two selected columns: `map[firstColumn] = secondColumn`
+- Three or more selected columns: `map[firstColumn] = row` (the full row object)
+- No rows: `{}`
+
+Duplicate first-column values overwrite earlier entries.
+
+**Example:**
+```javascript
+db.map("SELECT id, name FROM users", (err, usersById) => {
+    if (err) return console.error(err);
+    console.log(usersById); // { 1: 'Alice', 2: 'Bob' }
+});
+```
+
 #### Database.exec
 
 Executes multiple SQL statements separated by semicolons.
@@ -319,7 +349,7 @@ db.loadExtension(filename, [callback]);
 
 #### Database.interrupt
 
-Interrupts a running query.
+Interrupts the currently running SQL operation. An idle open transaction is not interrupted.
 
 ```javascript
 db.interrupt();
@@ -338,8 +368,16 @@ db.wait(callback);
 Configures database options.
 
 ```javascript
-db.configure(option, [value]);
+db.configure(option, value);
+db.configure('limit', id, value);
 ```
+
+**Options:**
+- `'trace'`: toggles SQL statement tracing; requires a second argument, which is ignored. Tracing events are emitted as `'trace'` (normally registered with `db.on('trace', listener)`).
+- `'profile'`: toggles statement timing; requires a second argument, which is ignored. Profile events are emitted as `'profile'` with `(sql, time)`.
+- `'busyTimeout'`: busy timeout in milliseconds (`number`).
+- `'limit'`: `db.configure('limit', id, value)` sets a SQLite limit (`number`, `number`); requires three arguments.
+- `'change'`: toggles row change events; requires a second argument, which is ignored. Change events are emitted as `'change'` (normally registered with `db.on('change', listener)`).
 
 ### Statement Class (Callback)
 
@@ -408,6 +446,26 @@ Executes the prepared statement and calls a callback for each row.
 ```javascript
 stmt.each([params...], callback, [complete]);
 ```
+
+#### Statement.map
+
+Executes the prepared statement and calls a callback with an object keyed by the first selected column, using the same result shape as [`Database.map`](#databasemap).
+
+```javascript
+stmt.map([params...], callback);
+```
+
+**Example:**
+```javascript
+const stmt = db.prepare("SELECT id, name FROM users");
+stmt.map((err, usersById) => {
+    if (err) return console.error(err);
+    console.log(usersById); // { 1: 'Alice', 2: 'Bob' }
+});
+stmt.finalize();
+```
+
+`map()` is available only in the callback API; `SqliteDatabase` and `SqliteStatement` do not provide a `map()` method, and it is not declared in the TypeScript definitions.
 
 #### Statement.finalize
 
@@ -524,6 +582,8 @@ const result = await db.run(sql, [params]);
 - `params` (any, optional): Parameters to bind
 
 **Returns:** `Promise<{ lastID: number, changes: number }>`
+
+`lastID` is the connection's last inserted rowid from `sqlite3_last_insert_rowid()` as a JS number, so it is lossy above `2^53 - 1` and is unchanged by UPDATE/DELETE. `changes` is the number of rows modified by the statement.
 
 **Example:**
 ```javascript
@@ -718,7 +778,7 @@ await db.wait();
 
 #### SqliteDatabase.interrupt
 
-Interrupts a running query.
+Interrupts the currently running SQL operation.
 
 ```javascript
 db.interrupt();
@@ -726,10 +786,10 @@ db.interrupt();
 
 #### SqliteDatabase.configure
 
-Configures database options.
+Configures database options. See [`Database.configure`](#databaseconfigure) for the available options. This wrapper forwards only `option` and `value`, so the three-argument `'limit'` option is not supported here.
 
 ```javascript
-db.configure(option, [value]);
+db.configure(option, value);
 ```
 
 #### Event Methods
@@ -931,6 +991,24 @@ sqlite3.NOTADB;                // 26
 
 ---
 
+## Numbers and Type Affinity
+
+When a JS `number` type (an IEEE 754 double) is bound as a statement parameter, SQLite stores it according to the column affinity:
+
+| Column affinity | `42`      | `2147483648` | `1.5`  | `1e20` |
+|-----------------|-----------|--------------|--------|--------|
+| `INTEGER`       | `integer` | `integer`    | `real` | `real` |
+| `NUMERIC`       | `integer` | `integer`    | `real` | `real` |
+| `REAL`          | `real`    | `real`       | `real` | `real` |
+
+`INTEGER` and `NUMERIC` affinity store a number as `integer` when it has no fractional part and fits in a signed 64-bit integer; a fractional value or one outside that range is stored as `real`. `REAL` affinity stores every number as `real`.
+
+On read, SQLite `INTEGER` values are fetched as 64-bit integers and `REAL` values as doubles. Both are then returned as JS `number`. `INTEGER` values outside the JS safe integer range (`2^53 - 1`) are returned with precision loss and no error is thrown.
+
+The `run()` result reports the connection's last inserted rowid as `lastID` (a JS number, lossy above `2^53 - 1`) and the number of rows modified as `changes` (a 32-bit integer from `sqlite3_changes()`).
+
+---
+
 ## Events
 
 The Database class extends EventEmitter and emits the following events:
@@ -1022,21 +1100,28 @@ const sqlite3 = require('@homeofthings/sqlite3').verbose();
 
 ## TypeScript Support
 
-TypeScript definitions are included in the package. Both CJS and ESM import styles are supported:
+TypeScript definitions are included in the package. Both the main entry point and the `./promise` subpath resolve to `.d.ts` files (`lib/sqlite3.d.ts` and `lib/promise/index.d.ts`) for CJS and ESM consumers.
 
 ```typescript
 // CJS style
 const sqlite3 = require('@homeofthings/sqlite3');
-const { Database, SqliteDatabase } = require('@homeofthings/sqlite3');
+const { Database, SqliteDatabase } = sqlite3;
 
 // ESM style
 import sqlite3 from '@homeofthings/sqlite3';
-import { Database, Statement, Backup } from '@homeofthings/sqlite3';
-import { SqliteDatabase, SqliteStatement, SqliteBackup } from '@homeofthings/sqlite3';
+import { Database, Statement, Backup, SqliteDatabase, SqliteStatement, SqliteBackup } from '@homeofthings/sqlite3';
+import type { RunResult, SqlRunResult } from '@homeofthings/sqlite3';
 
 // Promise subpath
-import { SqliteDatabase } from '@homeofthings/sqlite3/promise';
+import { SqliteDatabase, SqliteStatement, SqliteBackup } from '@homeofthings/sqlite3/promise';
+import type { SqlRunResult } from '@homeofthings/sqlite3/promise';
 ```
+
+- Bind parameters are typed as `any` / `any[]`; there are no dedicated `BindValue` or `BindParams` types
+- SQLite constants and error codes are typed as `number` (not literal types)
+- `Statement.get` callbacks receive `row?: T`; `Database.get`, `Database.each`, and `Statement.each` callbacks receive `row: T`
+- Promise return types default to `<T = any>`, and `get` resolves to `T | undefined`
+- Database events are typed with overloaded `on(event, listener)` signatures for `trace`, `profile`, `change`, `error`, `open`, and `close`
 
 ---
 
