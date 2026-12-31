@@ -256,3 +256,42 @@ With exceptions disabled, a JS throw yields an empty result and returns from the
 
 `Work_AfterEach` already still reaches `STATEMENT_END()` because its exception path is handled inside `Statement::AsyncEach`.
 
+---
+
+## Non-exclusive call can overtake a queued exclusive call — OPEN
+
+**Status**: Open (not fixed).
+
+### Symptom
+
+While an operation is in flight (`pending > 0`), an exclusive call (`exec`, `close`, `wait`, `loadExtension`) may be queued. A later non-exclusive call can then dispatch immediately instead of waiting behind the queued exclusive call, violating call order and allowing work to overtake the exclusive operation.
+
+### Expected behaviour
+
+Database scheduling should be strictly FIFO. Calls must execute in the order they were scheduled. Once an exclusive call has been queued, no later call (non-exclusive or exclusive) may dispatch ahead of it; the exclusive call must act as a barrier until it completes.
+
+### Root cause
+
+`Database::Schedule()` only sets `locked` when an exclusive call is dispatched immediately (`locked = exclusive;`). Enqueueing a call keeps its `exclusive` flag in `Call`, but does not set `locked` or otherwise block subsequent immediate dispatch:
+
+```cpp
+if (!open || ((locked || exclusive || serialize) && pending > 0)) {
+    queue.emplace(new Call(callback, baton, exclusive || serialize));
+}
+else {
+    locked = exclusive;
+    callback(baton);
+}
+```
+
+When an exclusive call is queued because `pending > 0`, `locked` remains `false`. A subsequent non-exclusive call then evaluates `((locked || exclusive || serialize) && pending > 0)` as false and takes the immediate-dispatch branch, bypassing the already queued exclusive call.
+
+`Database::Process()` checks the exclusive barrier while draining the queue (`if (c->exclusive && pending > 0) break;`), but the immediate-dispatch path in `Database::Schedule()` never checks for queued exclusive calls.
+
+Affected exclusive call sites:
+
+- `src/database.cc` line 244: `close`
+- `src/database.cc` line 619: `exec`
+- `src/database.cc` line 694: `wait`
+- `src/database.cc` line 727: `loadExtension`
+
