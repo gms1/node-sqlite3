@@ -128,4 +128,21 @@ describe('Statement#map branches', function() {
             });
         });
     });
+
+    it('should throw TypeError when Database#map is called without a callback', function (done) {
+        var db = new sqlite3.Database(':memory:');
+        assert.throws(() => db.map('SELECT 1 AS x'), TypeError);
+        assert.throws(() => db.map('SELECT ? AS x', 1), TypeError);
+        db.close(done);
+    });
+
+    it('should throw TypeError when Statement#map is called without a callback', function (done) {
+        var db = new sqlite3.Database(':memory:');
+        var stmt = db.prepare('SELECT ? AS x');
+        assert.throws(() => stmt.map(), TypeError);
+        assert.throws(() => stmt.map(1), TypeError);
+        stmt.finalize(function () {
+            db.close(done);
+        });
+    });
 });
