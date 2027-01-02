@@ -108,16 +108,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          - os: macos-26-intel
             host: x64
             target: x64
             platform: macos-x64
             node: 22
-          - os: macos-latest
-            host: x64
-            target: x64
-            platform: macos-x64
-            node: 26
           - os: ubuntu-24.04
             host: x64
             target: x64
@@ -148,16 +143,11 @@ jobs:
             target: arm64
             platform: win32-arm64
             node: 26
-          - os: macos-latest
+          - os: macos-26
             host: arm64
             target: arm64
             platform: macos-arm64
             node: 22
-          - os: macos-latest
-            host: arm64
-            target: arm64
-            platform: macos-arm64
-            node: 26
           - os: ubuntu-24.04-arm
             host: arm64
             target: arm64
