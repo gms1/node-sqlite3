@@ -341,7 +341,7 @@ function printComparison(currentInfo, baseInfo, currentResults, baseResults, rou
 }
 
 function escapeTableCell(value) {
-    return String(value).replace(/\|/g, '\\|');
+    return String(value).replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
 }
 
 function formatLocalDate(date) {
